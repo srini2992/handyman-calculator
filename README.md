@@ -75,7 +75,7 @@ Data is stored only in this browser/device. **Settings → Export backup** downl
 Settings → PIN lock. **This is a convenience only, not real security**: the salted hash sits in the same browser storage and anyone with device/browser access can bypass it. Use your phone's own lock for real protection.
 
 ## Deploy on Vercel
-1. Push the repo to GitHub, then Vercel -> **Add New -> Project -> Import** `srini2992/basement-estimator`.
+1. Push the repo to GitHub, then Vercel -> **Add New -> Project -> Import** `srini2992/handyman-calculator`.
 2. Framework preset **Vite** is detected (`vercel.json` already sets build `npm run build`, output `dist`). No base-path setting is needed (relative base + hash routing).
 3. Add environment variables (below) if you want cloud sync, then **Deploy**. Without them the app runs local-only.
 
