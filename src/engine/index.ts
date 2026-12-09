@@ -14,12 +14,12 @@ export * from './links';
 export { derive, cl } from './derive';
 
 export function estimate(p: Project, catalog: CatalogItem[], laborSettings: LaborSettings = defaultLaborSettings()) {
-  const { lines, ctx } = generateMaterials(p.inputs, catalog, p.overrides, p.customLines);
+  const { lines, removed, ctx } = generateMaterials(p.inputs, catalog, p.overrides, p.customLines);
   const totals = materialTotals(lines, p.inputs.adv.taxRate);
   const labor = computeLabor(p.inputs, p.labor, laborSettings);
   const summary = computeSummary(p, totals, labor);
   return {
-    ctx, lines, totals, labor, summary, returns: returnList(lines),
+    ctx, lines, removed, totals, labor, summary, returns: returnList(lines),
     warnings: warnings(p.inputs), assumptions: assumptions(p.inputs), exclusions: exclusions(p), codeNotes: OHIO_NOTES,
   };
 }

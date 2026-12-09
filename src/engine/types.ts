@@ -18,6 +18,8 @@ export const inputsSchema = z.object({
     floor: z.enum(['laminate', 'carpet']), soundproof: z.boolean(),
   }),
   storageSqft: num,
+  /** false = labor-only quote: the client buys materials themselves from the handyman's list. */
+  materialsIncluded: z.boolean(),
   builderCeilingFinished: z.boolean(),
   ceilingNeedsPaint: z.boolean(),
   bar: z.enum(['none', 'dry', 'wet']), barLength: num,
@@ -62,7 +64,7 @@ export function defaultInputs(): Inputs {
     sqft: 1000, perimLen: 130, perimHeight: 8, perimTreatment: 'furred', interiorLen: 60, ceilingHeight: 8,
     fullBaths: 1, halfBaths: 0,
     media: { enabled: false, width: 15, length: 20, rows: 2, floor: 'laminate', soundproof: false },
-    storageSqft: 100, builderCeilingFinished: false, ceilingNeedsPaint: true,
+    storageSqft: 100, materialsIncluded: true, builderCeilingFinished: false, ceilingNeedsPaint: true,
     bar: 'none', barLength: CFG.defaults.barLength, barSource: 'custom',
     flooring: { type: 'lvp', width: 9, source: 'costco' },
     equipment: Object.fromEntries(EQUIPMENT.map((e) => [e.key, { on: false, qty: e.qty, price: { projector: 900, screen: 450, mount: 60, receiver: 500, speakers: 120, subwoofer: 400, soundbar: 300, tv: 800, streamer: 60, panels: 45 }[e.key] ?? 0 }])),
@@ -97,6 +99,7 @@ export interface LineOverride {
   qty?: number; buffer?: number; price?: number; include?: boolean;
   hdUrl?: string; lowesUrl?: string; hdPrice?: number; lowesPrice?: number;
   priceBasis?: string; bought?: boolean;
+  removed?: boolean; // handyman removed this auto-generated line from the project
 }
 export interface TimeLog { id: string; date: string; task: string; hours: number; note: string }
 export interface Payment { id: string; date: string; amount: number; method: string; note: string }
@@ -110,9 +113,11 @@ export interface LaborState {
   assistPct: number; // 0..100: how much of the default helper/owner reductions to apply
   taskOverrides: Record<string, TaskOverride>;
   crew: number; hoursPerDay: number;
+  rates?: Record<string, number>; // per-project hourly rates by role (fall back to Labor settings)
 }
 export interface Business {
   approvedLabor: number | null; // final approved labor cost (replaces estimated labor + subs when set)
+  agreedTotal: number | null; // final price agreed with the client after discounts/bargaining (replaces the quoted total)
   markupMaterials: number; overhead: number; profit: number; contingency: number; minCharge: number; depositPct: number;
   schedule: { label: string; pct: number }[];
 }

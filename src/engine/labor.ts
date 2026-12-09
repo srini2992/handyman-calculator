@@ -60,7 +60,7 @@ export function computeLabor(inputs: Inputs, state: LaborState, settings: LaborS
     const reduction = (settings.assist[t.category] ?? 0) * (state.assistPct / 100);
     const hours = base * mult * (1 - reduction);
     const role = o.role ?? ts.role ?? t.role;
-    const rate = settings.rates[role] ?? 0;
+    const rate = state.rates?.[role] ?? settings.rates[role] ?? 0;
     const sub = o.sub ?? ts.sub ?? t.sub ?? false;
     rows.push({
       id: t.id, name: t.name, role, roleLabel: ROLE_LABELS[role as RoleId] ?? role, category: t.category, sub,

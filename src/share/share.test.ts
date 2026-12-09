@@ -21,6 +21,26 @@ describe('client share link', () => {
     expect(back.lines.length).toBe(payload.lines.length);
     await expect(decryptPayload(token, '1111')).rejects.toBeTruthy();
   });
+  it('payments-only link carries payment status but no material lines', async () => {
+    const pp = newProject({ name: 'Smith', clientPhone: '2165550147', payments: [{ id: '1', date: '2026-01-02', amount: 1000, method: 'Check', note: 'deposit' }] }, sampleInputs());
+    const pe = estimate(pp, seed as CatalogItem[]);
+    const back = await decryptPayload(await encryptPayload(buildSharePayload(pp, pe, (n) => n, 'payments'), '0147'), '0147');
+    expect(back.kind).toBe('payments');
+    expect(back.lines).toEqual([]);
+    expect(back.pay!.paid).toBe(1000);
+    expect(back.pay!.total).toBeCloseTo(pe.summary.grand, 1);
+    expect(back.pay!.ms.length).toBe(pe.summary.schedule.length);
+  });
+  it('labor-only link gives the client a priced shopping list; supplied materials hide store prices', () => {
+    expect(payload.mb).toBe('pro');
+    expect(payload.lines.length).toBeGreaterThan(0);
+    expect(payload.lines.every((l) => l.p === 0)).toBe(true);
+    const lp = newProject({ name: 'Smith', clientPhone: '2165550147' }, { ...sampleInputs(), materialsIncluded: false });
+    const lo = buildSharePayload(lp, estimate(lp, seed as CatalogItem[]), (n) => n);
+    expect(lo.mb).toBe('client');
+    expect(lo.lines.length).toBe(payload.lines.length);
+    expect(lo.lines.some((l) => l.p > 0)).toBe(true);
+  });
   it('never leaks buffer, markup or margin fields', async () => {
     const json = JSON.stringify(payload);
     expect(json).not.toMatch(/overhead|profit|markup|buffer|costIfReturned|priceBasis/i);

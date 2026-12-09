@@ -18,23 +18,47 @@ export interface ShareLine {
   st?: string; su?: string; // other store name + search url
   id: string;
 }
+/** Read-only payment status for the client (snapshot at link creation). */
+export interface SharePayments {
+  total: number; // contract total the client owes (agreed price + approved change orders)
+  quoted: number; // original quote (shown crossed out when a discount was agreed)
+  paid: number;
+  list: { d: string; a: number; m: string; n: string }[]; // date, amount, method, note
+  ms: { l: string; pct: number; amt: number }[]; // payment schedule milestones
+}
+export type ShareKind = 'full' | 'payments';
 export interface SharePayload {
-  v: 1; name: string; address: string; client: string; date: string; version: string;
+  v: 1 | 2; kind?: ShareKind; pay?: SharePayments;
+  /** Who buys materials: 'client' = labor-only quote (client shops from the list), 'pro' = included in the contract. Missing in old links. */
+  mb?: 'client' | 'pro'; name: string; address: string; client: string; date: string; version: string;
   taxRate: number; laborCost: number; laborLabel: string; permits: number; lines: ShareLine[]; note: string; sqft: number;
 }
 
 export const pinFromPhone = (phone: string) => { const d = phone.replace(/\D/g, ''); return d.length >= 4 ? d.slice(-4) : ''; };
 
-export function buildSharePayload(p: Project, e: Estimate, query: (name: string) => string): SharePayload {
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+export function buildSharePayments(p: Project, e: Estimate): SharePayments {
   const s = e.summary;
   return {
-    v: 1, name: p.name, address: p.address, client: p.clientName, date: new Date().toISOString().slice(0, 10), version: p.versionLabel,
+    total: r2(s.grand), quoted: r2(s.quoted), paid: r2(p.payments.reduce((a, x) => a + x.amount, 0)),
+    list: [...p.payments].sort((a, b) => a.date.localeCompare(b.date)).map((x) => ({ d: x.date, a: r2(x.amount), m: x.method, n: x.note })),
+    ms: s.schedule.map((m) => ({ l: m.label, pct: m.pct, amt: r2(m.amount) })),
+  };
+}
+
+/** kind 'full' = materials checklist + costs + payments; 'payments' = payment tracking only (short link). */
+export function buildSharePayload(p: Project, e: Estimate, query: (name: string) => string, kind: ShareKind = 'full'): SharePayload {
+  const s = e.summary;
+  return {
+    v: 2, kind, mb: s.materialsIncluded ? 'pro' : 'client', pay: buildSharePayments(p, e), name: p.name, address: p.address, client: p.clientName, date: new Date().toISOString().slice(0, 10), version: p.versionLabel,
     taxRate: p.inputs.adv.taxRate, sqft: p.inputs.sqft,
     laborCost: Math.round((s.approvedLabor ? s.labor : e.labor.total) * 100) / 100,
     laborLabel: s.approvedLabor ? 'Final approved labor cost' : 'Estimated labor cost',
     permits: Math.round(e.totals.nonTaxableBuy * 100) / 100, note: p.notes,
-    lines: e.lines.filter((l) => l.include && l.taxable).map((l) => ({
-      id: l.id, s: l.sectionLabel, n: l.name, q: l.qtyToBuy, u: l.unit, p: l.price, r: l.reason, k: query(l.name),
+    // Store prices are only sent when the client shops for materials themselves.
+    lines: kind === 'payments' ? [] : e.lines.filter((l) => l.include && l.taxable).map((l) => ({
+      id: l.id, s: l.sectionLabel, n: l.name, q: l.qtyToBuy, u: l.unit, p: s.materialsIncluded ? 0 : l.price, r: l.reason, k: query(l.name),
       hd: l.hdIsSearch ? undefined : l.hdUrl, lo: l.lowesIsSearch ? undefined : l.lowesUrl, st: l.store, su: l.storeUrl,
     })),
   };

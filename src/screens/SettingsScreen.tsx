@@ -40,7 +40,7 @@ export default function SettingsScreen() {
         <Select label="Theme" value={settings.theme} onChange={(v) => void saveSettings({ ...settings, theme: v })} options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
       </Card>
       <Card title="Backup & restore">
-        <p className="mb-2 text-sm text-stone-600 dark:text-stone-400">All data lives only on this device. Export a full JSON backup (projects, photos, price book, labor settings) regularly.</p>
+        <p className="mb-2 text-sm text-ink-600 dark:text-ink-400">All data lives only on this device. Export a full JSON backup (projects, photos, price book, labor settings) regularly.</p>
         <div className="flex flex-wrap gap-2">
           <button className="btn btn-primary" onClick={backup}>Export backup</button>
           <label className="btn cursor-pointer">Import (merge)<input type="file" accept="application/json,.json" className="hidden" onChange={(e) => { void restore(e.target.files?.[0], 'merge'); e.target.value = ''; }} /></label>
@@ -59,7 +59,7 @@ export default function SettingsScreen() {
         )}
       </Card>
       <Card title="About">
-        <p className="text-sm text-stone-600 dark:text-stone-400">Internal estimating tool. Prices are estimates; confirm at checkout. Plumbing and electrical must be done by licensed trades and permitted per local rules.</p>
+        <p className="text-sm text-ink-600 dark:text-ink-400">Internal estimating tool. Prices are estimates; confirm at checkout. Plumbing and electrical must be done by licensed trades and permitted per local rules.</p>
       </Card>
     </Page>
   );

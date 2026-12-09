@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { cloudEnabled, supabase } from './storage';
+import GateShell from './ui/GateShell';
 
 /** Cloud mode only: requires a Supabase email/password sign-in (create your user in the Supabase dashboard; sign-ups stay off). */
 export default function AuthGate({ children }: { children: ReactNode }) {
@@ -18,7 +19,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   }, []);
 
   if (!cloudEnabled || !supabase) return <>{children}</>;
-  if (session === undefined) return <div className="p-6 text-center text-stone-500">Loading…</div>;
+  if (session === undefined) return <div className="p-6 text-center text-ink-500">Loading…</div>;
   if (session) return <>{children}</>;
 
   const login = async () => {
@@ -28,13 +29,12 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     setBusy(false);
   };
   return (
-    <div className="mx-auto flex min-h-screen max-w-xs flex-col justify-center gap-3 p-6">
-      <h1 className="text-center text-lg font-semibold">Basement Estimator</h1>
+    <GateShell title="Basement Estimator" subtitle="Sign in to sync your projects">
       <input className="input" type="email" autoComplete="email" placeholder="Email" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
       <input className="input" type="password" autoComplete="current-password" placeholder="Password" aria-label="Password" value={password}
         onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && login()} />
       {err && <p className="text-sm text-red-600">{err}</p>}
-      <button className="btn btn-primary w-full" disabled={busy || !email || !password} onClick={login}>Sign in</button>
-    </div>
+      <button className="btn btn-primary w-full" disabled={busy || !email || !password} onClick={login}>{busy ? 'Signing in…' : 'Sign in'}</button>
+    </GateShell>
   );
 }

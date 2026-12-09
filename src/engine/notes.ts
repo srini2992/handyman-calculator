@@ -1,8 +1,6 @@
 import { derive } from './derive';
 import type { Inputs, Project } from './types';
 
-export const LICENSED_TRADES_BANNER = 'Plumbing/electrical must be done by licensed trades and permitted per local rules; verify with the building department.';
-
 export const OHIO_NOTES = [
   'Permits: Ohio requires a licensed plumber and permit for plumbing; ask your building department whether owner-performed electrical is allowed and whether a licensed electrician must pull the permit.',
   'Framing: wood bottom plates on a slab must be pressure-treated (IRC R317.1); fireblock at soffits and seal top-plate penetrations (R302.11).',
@@ -17,7 +15,7 @@ export const OHIO_NOTES = [
 
 export function warnings(i: Inputs): string[] {
   const c = derive(i);
-  const w: string[] = [LICENSED_TRADES_BANNER];
+  const w: string[] = [];
   if (i.adv.joistSpacing === 24 && c.hasCeiling) w.push('Joists are 24 in. OC: ceiling uses 5/8 in. (sag-resistant) drywall.');
   if (i.ceilingHeight > 10) w.push('Ceiling height over 10 ft: 116-5/8 in. studs used; verify custom lengths.');
   if (i.adv.sumpFlag) w.push('Sump pump / waterproofing flagged: not auto-priced. Get a waterproofing quote before closing walls.');

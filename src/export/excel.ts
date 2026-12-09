@@ -1,6 +1,6 @@
 import type ExcelJS from 'exceljs';
 import type { Estimate, Project } from '../engine';
-import { SECTIONS, sectionLabel, LICENSED_TRADES_BANNER } from '../engine';
+import { SECTIONS, sectionLabel } from '../engine';
 
 export type ExportMode = 'internal' | 'client';
 const FONT = 'Arial';
@@ -21,7 +21,9 @@ export async function buildWorkbook(p: Project, e: Estimate, mode: ExportMode): 
   wb.created = new Date();
   const client = mode === 'client';
   const taxRate = p.inputs.adv.taxRate / 100;
-  const matScale = client ? (e.totals.taxableBuy > 0 ? e.summary.client.materials / e.totals.taxableBuy : 1) : 1;
+  const matIncl = e.summary.materialsIncluded;
+  // Labor-only quotes list materials at store prices (the client buys them), so no scaling.
+  const matScale = client && matIncl ? (e.totals.taxableBuy > 0 ? e.summary.client.materials / e.totals.taxableBuy : 1) : 1;
 
   const ss = wb.addWorksheet('Summary'); // first tab; filled in below once Materials row refs are known
 
@@ -147,16 +149,17 @@ export async function buildWorkbook(p: Project, e: Estimate, mode: ExportMode): 
   const first = r;
   const add = (label: string, val: number, formula: string | null, bold = false) => { put(r, label, formula ? { formula, result: val } : val, undefined, { bold, fmt: USD }); rows.push([label, val, formula]); const at = r; r++; return at; };
   if (client) {
-    add('Materials (incl. sales tax)', s.client.materials, null);
+    if (matIncl) add('Materials (incl. sales tax)', s.client.materials, null);
     add('Labor', s.client.labor, null);
     add('Licensed trades / subcontractors', s.client.subs, null);
     add('Permits & disposal', s.client.permits, null);
     if (s.client.changeOrders) add('Approved change orders', s.client.changeOrders, null);
     put(r, 'TOTAL', { formula: `SUM(B${first}:B${r - 1})`, result: s.grand }, undefined, { bold: true, fmt: USD }); r++;
+    if (!matIncl) { put(r, 'Materials purchased by client (est. incl. tax, NOT included above)', s.clientMaterials, undefined, { fmt: USD }); r++; }
   } else {
-    const mt = add('Materials subtotal (taxable)', s.materialsBuy, `Materials!${L('cost')}${rowTax}`);
-    const tx = add(`Sales tax (${p.inputs.adv.taxRate}%)`, s.tax, `B${mt}*${taxRate}`);
-    const mk = add(`Markup on materials (${p.business.markupMaterials}%)`, s.materialsMarkup, `B${mt}*${p.business.markupMaterials / 100}`);
+    const mt = matIncl ? add('Materials subtotal (taxable)', s.materialsBuy, `Materials!${L('cost')}${rowTax}`) : add('Materials (labor-only quote: client buys)', 0, null);
+    const tx = add(`Sales tax (${p.inputs.adv.taxRate}%)`, s.tax, matIncl ? `B${mt}*${taxRate}` : null);
+    const mk = add(`Markup on materials (${p.business.markupMaterials}%)`, s.materialsMarkup, matIncl ? `B${mt}*${p.business.markupMaterials / 100}` : null);
     const lb = add('Labor (self-performed)', s.labor, `SUMIFS(Labor!F:F,Labor!G:G,"Labor")`);
     const sb = add('Subcontractors (licensed trades)', s.subs, `SUMIFS(Labor!F:F,Labor!G:G,"Subcontract")`);
     const pm = add('Permits / dumpster / allowances', s.permits, `Materials!${L('cost')}${rowPerm}`);
@@ -165,9 +168,14 @@ export async function buildWorkbook(p: Project, e: Estimate, mode: ExportMode): 
     const pf = add(`Profit (${p.business.profit}%)`, s.profit, `(B${bs}+B${oh})*${p.business.profit / 100}`);
     const ct = add(`Contingency (${p.business.contingency}%)`, s.contingency, `B${bs}*${p.business.contingency / 100}`);
     const co = add('Approved change orders', s.changeOrders, null);
-    add('GRAND TOTAL', s.grand, `MAX(B${bs}+B${oh}+B${pf}+B${ct}+B${co},${p.business.minCharge})`, true);
+    const gt = add(s.agreed ? 'QUOTED TOTAL' : 'GRAND TOTAL', s.quoted, `MAX(B${bs}+B${oh}+B${pf}+B${ct}+B${co},${p.business.minCharge})`, true);
+    if (s.agreed) {
+      const dc = add('Discount agreed with client', -s.discount, null);
+      add('FINAL AGREED TOTAL', s.grand, `B${gt}+B${dc}`, true);
+    }
     // labor + subs values (kept as numbers so they stay editable on this sheet)
-    add('Material net if buffer is returned (incl. tax)', s.materialsNetIfReturned, null);
+    if (matIncl) add('Material net if buffer is returned (incl. tax)', s.materialsNetIfReturned, null);
+    else add('Materials purchased by client (est. incl. tax, not in price)', s.clientMaterials, null);
   }
   put(r, 'Cost per sq ft', s.costPerSqft, undefined, { fmt: USD }); r += 2;
   put(r, 'Payment schedule', 'Amount', '%', { bold: true }); header(ss.getRow(r)); r++;
@@ -185,7 +193,7 @@ export async function buildWorkbook(p: Project, e: Estimate, mode: ExportMode): 
   };
   block('Assumptions', e.assumptions);
   block('Exclusions', e.exclusions);
-  block('Notes', [LICENSED_TRADES_BANNER, ...e.warnings.slice(1)]);
+  block('Notes', e.warnings);
   if (!client) block('Ohio / local code notes', e.codeNotes);
   if (p.notes.trim()) block('Project notes', [p.notes.trim()]);
   void SECTIONS;

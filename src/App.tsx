@@ -9,29 +9,30 @@ import SettingsScreen from './screens/SettingsScreen';
 import AuthGate from './AuthGate';
 import ShareView from './screens/ShareView';
 import { checkPin } from './pin';
+import GateShell, { PinInput, Splash } from './ui/GateShell';
+import { ToastProvider } from './ui/ui';
 
 function LockGate({ children }: { children: React.ReactNode }) {
   const { ready, settings } = useApp();
   const [unlocked, setUnlocked] = useState(() => sessionStorage.getItem('unlocked') === '1');
   const [pin, setPin] = useState('');
   const [err, setErr] = useState(false);
-  if (!ready) return <div className="p-6 text-center text-stone-500">Loading…</div>;
+  if (!ready) return <Splash />;
   if (!settings.pinHash || unlocked) return <>{children}</>;
   const submit = async () => {
     if (await checkPin(pin, settings.pinSalt!, settings.pinHash!)) { sessionStorage.setItem('unlocked', '1'); setUnlocked(true); }
     else { setErr(true); setPin(''); }
   };
   return (
-    <div className="mx-auto flex min-h-screen max-w-xs flex-col items-center justify-center gap-3 p-6">
-      <h1 className="text-lg font-semibold">Basement Estimator</h1>
-      <input className="input text-center text-2xl tracking-widest" type="password" inputMode="numeric" autoFocus value={pin} aria-label="PIN"
-        onChange={(e) => { setPin(e.target.value.replace(/\D/g, '')); setErr(false); }} onKeyDown={(e) => e.key === 'Enter' && submit()} />
-      {err && <p className="text-sm text-red-600">Wrong PIN</p>}
-      <button className="btn btn-primary w-full" onClick={submit}>Unlock</button>
-      <p className="text-center text-xs text-stone-500">PIN lock is a convenience only, not real security.</p>
-    </div>
+    <GateShell title="Welcome back" subtitle="Enter your PIN to unlock">
+      <PinInput value={pin} length={Math.max(4, pin.length)} error={err} onChange={(v) => { setPin(v); setErr(false); }} onEnter={submit} />
+      {err && <p className="text-center text-sm font-medium text-red-600">Wrong PIN, try again</p>}
+      <button className="btn btn-primary w-full" disabled={pin.length < 4} onClick={submit}>Unlock</button>
+      <p className="text-center text-xs text-ink-500">PIN lock is a convenience only, not real security.</p>
+    </GateShell>
   );
 }
+
 
 function AdminApp() {
   return (
@@ -56,11 +57,13 @@ function AdminApp() {
 export default function App() {
   return (
     <HashRouter>
+      <ToastProvider>
       <Routes>
         {/* client share page: no admin data, no admin PIN lock */}
         <Route path="/share/:token" element={<ShareView />} />
         <Route path="/*" element={<AdminApp />} />
       </Routes>
+      </ToastProvider>
     </HashRouter>
   );
 }

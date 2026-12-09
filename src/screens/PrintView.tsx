@@ -7,7 +7,7 @@ export default function PrintView({ project: p, est, mode }: { project: Project;
   const client = mode === 'client';
   const s = est.summary;
   const lines = est.lines.filter((l) => l.include);
-  const scale = client && est.totals.taxableBuy > 0 ? s.client.materials / est.totals.taxableBuy : 1;
+  const scale = client && s.materialsIncluded && est.totals.taxableBuy > 0 ? s.client.materials / est.totals.taxableBuy : 1;
   return (
     <div className="print-only">
       <h1 style={{ fontSize: '16pt', fontWeight: 700 }}>Basement Finishing Estimate{client ? '' : ' (INTERNAL)'}</h1>
@@ -17,7 +17,7 @@ export default function PrintView({ project: p, est, mode }: { project: Project;
       <table><tbody>
         {client ? (
           <>
-            <tr><td>Materials (incl. tax)</td><td>{money(s.client.materials)}</td></tr>
+            {s.materialsIncluded && <tr><td>Materials (incl. tax)</td><td>{money(s.client.materials)}</td></tr>}
             <tr><td>Labor</td><td>{money(s.client.labor)}</td></tr>
             <tr><td>Licensed trades</td><td>{money(s.client.subs)}</td></tr>
             <tr><td>Permits & disposal</td><td>{money(s.client.permits)}</td></tr>
@@ -25,17 +25,19 @@ export default function PrintView({ project: p, est, mode }: { project: Project;
           </>
         ) : (
           <>
-            <tr><td>Materials subtotal</td><td>{money(s.materialsBuy)}</td></tr><tr><td>Sales tax</td><td>{money(s.tax)}</td></tr>
-            <tr><td>Markup</td><td>{money(s.materialsMarkup)}</td></tr><tr><td>Labor</td><td>{money(s.labor)}</td></tr>
+            {s.materialsIncluded && <><tr><td>Materials subtotal</td><td>{money(s.materialsBuy)}</td></tr><tr><td>Sales tax</td><td>{money(s.tax)}</td></tr>
+            <tr><td>Markup</td><td>{money(s.materialsMarkup)}</td></tr></>}<tr><td>Labor</td><td>{money(s.labor)}</td></tr>
             <tr><td>Subcontractors</td><td>{money(s.subs)}</td></tr><tr><td>Permits/dumpster</td><td>{money(s.permits)}</td></tr>
             <tr><td>Overhead</td><td>{money(s.overhead)}</td></tr><tr><td>Profit</td><td>{money(s.profit)}</td></tr><tr><td>Contingency</td><td>{money(s.contingency)}</td></tr>
           </>
         )}
-        <tr><td><b>TOTAL</b></td><td><b>{money(s.grand)}</b></td></tr>
+        <tr><td><b>{s.agreed ? 'FINAL AGREED TOTAL' : 'TOTAL'}</b></td><td><b>{money(s.grand)}</b></td></tr>
+        {s.agreed && s.discount > 0.005 && <tr><td>Original quote {money(s.quoted)} · discount</td><td>{money(-s.discount)}</td></tr>}
+        {!s.materialsIncluded && <tr><td><i>Labor-only quote. Materials are purchased by the client (est. incl. tax, not included above)</i></td><td><i>{money(s.clientMaterials)}</i></td></tr>}
       </tbody></table>
       <h2>Payment schedule</h2>
       <table><tbody>{s.schedule.map((x, k) => <tr key={k}><td>{x.label} ({x.pct}%)</td><td>{money(x.amount)}</td></tr>)}</tbody></table>
-      <h2>Materials</h2>
+      <h2>{s.materialsIncluded ? 'Materials' : 'Materials list (purchased by client, not included in price)'}</h2>
       <table>
         <thead><tr>
           <th>#</th><th>Section</th><th>Material</th><th>Qty to buy</th><th>Unit</th><th>Unit price</th><th>Cost</th>
@@ -55,7 +57,7 @@ export default function PrintView({ project: p, est, mode }: { project: Project;
       </table>
       <h2>Assumptions</h2><ul>{est.assumptions.map((a, k) => <li key={k}>{a}</li>)}</ul>
       <h2>Exclusions</h2><ul>{est.exclusions.map((a, k) => <li key={k}>{a}</li>)}</ul>
-      <h2>Notes</h2><ul>{est.warnings.map((a, k) => <li key={k}>{a}</li>)}</ul>
+      {est.warnings.length > 0 && <><h2>Notes</h2><ul>{est.warnings.map((a, k) => <li key={k}>{a}</li>)}</ul></>}
     </div>
   );
 }

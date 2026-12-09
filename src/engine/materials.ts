@@ -23,13 +23,15 @@ export function qtyToBuy(needed: number, buffer: number, pack?: number): number 
   return cl(raw);
 }
 
-export interface MaterialsResult { lines: MaterialLine[]; ctx: Ctx }
+export interface RemovedLine { id: string; name: string; section: number; sectionLabel: string }
+export interface MaterialsResult { lines: MaterialLine[]; removed: RemovedLine[]; ctx: Ctx }
 
 export function generateMaterials(
   inputs: Inputs, catalog: CatalogItem[], overrides: Record<string, LineOverride> = {}, customLines: CustomLine[] = [],
 ): MaterialsResult {
   const ctx = derive(inputs);
   const lines: MaterialLine[] = [];
+  const removed: RemovedLine[] = [];
   const bufOverride = inputs.adv.bufferOverridePct;
 
   for (const item of catalog) {
@@ -38,6 +40,7 @@ export function generateMaterials(
     const res = rule(ctx);
     if (!res || !(res.qty > 0)) continue;
     const o = overrides[item.key] ?? {};
+    if (o.removed) { removed.push({ id: item.key, name: item.name, section: item.section, sectionLabel: sectionLabel(item.section) }); continue; }
     const autoQty = res.qty;
     const needed = o.qty ?? autoQty;
     // Buffer policy: capped, and no buffer on tiny quantities (a % of 3 boxes would round up a whole extra unit).
@@ -74,7 +77,7 @@ export function generateMaterials(
     });
   }
   lines.sort((a, b) => a.section - b.section); // stable: catalog order kept within a section
-  return { lines, ctx };
+  return { lines, removed, ctx };
 }
 
 export interface MaterialTotals {

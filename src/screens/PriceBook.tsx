@@ -45,11 +45,11 @@ export default function PriceBook() {
           <option value={0}>All sections</option>{Object.keys(SECTIONS).map((k) => <option key={k} value={k}>{sectionLabel(Number(k))}</option>)}
         </select>
       </div>
-      <p className="text-xs text-stone-500">{shown.length} items</p>
+      <p className="text-xs text-ink-500">{shown.length} items</p>
       {shown.map((c) => (
         <Card key={c.key}>
           <button className="flex w-full items-start justify-between gap-2 text-left" onClick={() => setOpen(open === c.key ? null : c.key)} aria-expanded={open === c.key}>
-            <span className="min-w-0 flex-1 text-sm font-medium">{c.name}<span className="block text-xs font-normal text-stone-500">{sectionLabel(c.section)} · updated {c.priceDate}</span></span>
+            <span className="min-w-0 flex-1 text-sm font-medium">{c.name}<span className="block text-xs font-normal text-ink-500">{sectionLabel(c.section)} · updated {c.priceDate}</span></span>
             <span className="shrink-0 text-sm font-semibold">${c.price.toFixed(2)}/{c.unit}</span>
           </button>
           {open === c.key && (

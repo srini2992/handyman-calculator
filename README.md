@@ -1,6 +1,6 @@
 # Basement Estimator
 
-Internal, mobile-first, offline-capable (PWA) estimating tool for basement-finishing contractors. Local-first: all data lives in IndexedDB on the device. No backend required.
+Internal, mobile-first, offline-capable (PWA) estimating tool for basement-finishing contractors, with a responsive design (bottom tab bar on phones, sidebar totals on desktop) and light motion that respects `prefers-reduced-motion`. Local-first: all data lives in IndexedDB on the device. No backend required.
 
 **Stack:** Vite + React + TypeScript + Tailwind, Dexie (IndexedDB), ExcelJS (client-side .xlsx), Zod, Vitest, vite-plugin-pwa.
 
@@ -62,11 +62,29 @@ Create a Pages project once, then add repo secrets `CLOUDFLARE_API_TOKEN` and `C
 ### Install on a phone
 Open the URL in Chrome/Safari → **Add to Home Screen**. After the first load the app works offline.
 
-## Client link (PIN-protected share)
-Summary → **Client link**. The PIN is the last 4 digits of the client's phone (admin can show/hide it). The estimate (items to buy with qty and prices, estimated tax, labor cost) is compressed and AES-GCM encrypted in the browser with a key derived from the PIN, and travels inside the link (`#/share/<token>`), so no server is needed. The client opens the link, enters the PIN and gets a shopping checklist (ticks are saved only on their device). Send the PIN separately and re-create the link after changing the estimate. The link is long (~9 KB for the sample): fine for WhatsApp/email/copy-paste, may be truncated by SMS. **A 4-digit PIN can be brute-forced offline by anyone holding the link; treat it as a convenience gate, not security.** Client view never includes buffers, markup, overhead or profit.
+## Final agreed price
+Clients bargain. Summary (or the price card in the sidebar) → **Set agreed price** records the number you actually shook hands on, using quick chips (−5%, −10%, round down) or any amount. The app shows the discount and **your profit after the discount**, and warns if it drops below cost. You're also asked for it when a job moves to **Won / In progress**. Once set, it drives the payment schedule, payments tracking, the dashboard and the client link. Change orders are added on top. **Use quote** clears it.
 
-## Tracking tab
-For Won / In progress jobs: log payments received (paid vs remaining vs the payment-schedule milestones) and log hours by job section (labor task) against the estimated hours. Set **Final approved labor cost** on the Labor tab to replace the estimated labor + subs everywhere (totals, client link, tracking).
+## Quote type: labor only vs labor + materials
+The top of **Inputs** asks whether the quote includes materials.
+- **Labor + materials** (default): you buy the materials. Their cost, sales tax and materials markup are part of the price.
+- **Labor only**: the client buys the materials. Materials, tax and markup are left out of the price, but the materials list is still calculated. The client link turns it into a shopping list with quantities, store links and an estimated budget. The print view and Excel export label the materials "purchased by client, not included in price". Permits and disposal stay in your price.
+
+## Labor rates
+Labor tab → **Your hourly rates**: one row per trade with −/+ steppers. Changes apply to this job only (marked "this job"). **Save as my defaults** makes them the default for new jobs, and **Use defaults** reverts. Global defaults live in **Labor settings**. Speed and productivity tuning sits under "Advanced".
+
+## Materials: add / remove
+Every line has a trash button. Auto-calculated lines can be restored any time from **Removed items**, and every removal shows an **Undo** toast. **Add item** picks from the price book or creates a custom line (name, section, qty, unit, price, buffer, note), optionally saving it to your price book for future jobs.
+
+## Client links (PIN-protected, read-only)
+The PIN is the last 4 digits of the client's phone. The data is compressed and AES-GCM encrypted in the browser with a key derived from the PIN, and travels inside the link (`#/share/<token>`), so no server is needed.
+- **Payments tab → Client payment tracker**: a read-only page with contract total, paid vs remaining, milestone timeline and payment history. **Generate & open** opens it in a new tab; copy/WhatsApp/SMS/email buttons send it. The link is a snapshot, so re-send it after recording a payment.
+- **Summary → Client link**: full estimate plus shopping checklist and payments.
+
+**A 4-digit PIN can be brute-forced offline by anyone holding the link; treat it as a convenience gate, not security.** Client views never include buffers, markup, overhead or profit.
+
+## Payments tab
+For Won / In progress jobs: record payments (one-tap chips for the next milestone or the full balance), see the progress ring and milestone status, and log hours by job section against the estimate. Set **Final approved labor cost** on the Labor tab to replace the estimated labor + subs everywhere.
 
 ## Back up your data (important)
 Data is stored only in this browser/device. **Settings → Export backup** downloads a JSON with projects, photos (as data URLs), the price book and labor settings. Restore with **Import (merge)** or **Import (replace)**. Export regularly (clearing browser data or uninstalling the PWA deletes everything). Backups are validated with Zod on import.
@@ -86,18 +104,6 @@ Implemented in `src/storage/supabaseRepo.ts` (same `Repository` interface as the
 3. **Project Settings -> API**: copy the Project URL and the **anon public** key. In Vercel add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see `.env.example`; for local dev copy it to `.env.local`). Never use the service_role key. Redeploy.
 4. Open the site and sign in. To move existing local data: in the old (local) build use **Settings -> Export backup**, then sign in to the cloud build and **Import (merge)**.
 Notes: cloud mode needs a connection (the app shell is still cached offline); the client share link (`#/share/...`) needs no login or database.
-
-## Client link (PIN-protected share)
-Summary → **Client link**. The PIN is the last 4 digits of the client's phone (admin can show/hide it). The estimate (items to buy with qty and prices, estimated tax, labor cost) is compressed and AES-GCM encrypted in the browser with a key derived from the PIN, and travels inside the link (`#/share/<token>`), so no server is needed. The client opens the link, enters the PIN and gets a shopping checklist (ticks are saved only on their device). Send the PIN separately and re-create the link after changing the estimate. The link is long (~9 KB for the sample): fine for WhatsApp/email/copy-paste, may be truncated by SMS. **A 4-digit PIN can be brute-forced offline by anyone holding the link; treat it as a convenience gate, not security.** Client view never includes buffers, markup, overhead or profit.
-
-## Tracking tab
-For Won / In progress jobs: log payments received (paid vs remaining vs the payment-schedule milestones) and log hours by job section (labor task) against the estimated hours. Set **Final approved labor cost** on the Labor tab to replace the estimated labor + subs everywhere (totals, client link, tracking).
-
-## Back up your data (important)
-Data is stored only in this browser/device. **Settings → Export backup** downloads a JSON with projects, photos (as data URLs), the price book and labor settings. Restore with **Import (merge)** or **Import (replace)**. Export regularly (clearing browser data or uninstalling the PWA deletes everything). Backups are validated with Zod on import.
-
-## PIN lock
-Settings → PIN lock. **This is a convenience only, not real security**: the salted hash sits in the same browser storage and anyone with device/browser access can bypass it. Use your phone's own lock for real protection.
 
 ## Switching on Supabase later (optional)
 The UI talks only to the `Repository` interface (`src/storage/repository.ts`).

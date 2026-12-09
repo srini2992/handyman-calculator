@@ -163,6 +163,7 @@ export const LABOR_TASKS: LaborTaskDef[] = [
 
 export const DEFAULT_BUSINESS = {
   approvedLabor: null as number | null,
+  agreedTotal: null as number | null,
   markupMaterials: 10, overhead: 10, profit: 10, contingency: 5, minCharge: 2500, depositPct: 30,
   schedule: [
     { label: 'Rough-ins passed', pct: 30 },

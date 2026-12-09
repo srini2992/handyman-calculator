@@ -171,6 +171,36 @@ describe('engine behaviours', () => {
     expect(e.summary.labor).toBe(20000);
     expect(e.summary.subs).toBe(0);
   });
+  it('agreed total replaces the quote, keeps change orders on top and reports the discount', () => {
+    const q = mk(() => {}).summary;
+    const e = mk(() => {}, (p) => {
+      p.business.agreedTotal = 50000;
+      p.changeOrders.push({ id: 'c', description: 'x', hours: 0, materials: 0, price: 1000, approved: true, date: '' });
+    }).summary;
+    expect(e.agreed).toBe(true);
+    expect(e.grand).toBe(51000);
+    expect(e.discount).toBeCloseTo(e.quoted - 51000, 6);
+    expect(e.quoted).toBeCloseTo(q.quoted + 1000, 6);
+    expect(e.schedule[0].amount).toBeCloseTo(51000 * 0.3, 6);
+    expect(e.client.materials + e.client.labor + e.client.subs + e.client.permits + e.client.changeOrders).toBeCloseTo(51000, 4);
+    expect(e.netProfit).toBeCloseTo(e.profit + e.minChargeAdj - e.discount, 6);
+  });
+  it('project labor rates override the global rate for that role only', () => {
+    const t = mk(() => {});
+    const r = mk(() => {}, (p) => { p.labor.rates = { handyman: 80 }; });
+    const fr = r.labor.rows.find((x) => x.id === 'framing')!;
+    expect(fr.rate).toBe(80);
+    expect(fr.cost).toBeCloseTo(t.labor.rows.find((x) => x.id === 'framing')!.hours * 80, 6);
+    expect(r.labor.subs).toBeCloseTo(t.labor.subs, 6);
+  });
+  it('removed auto lines disappear from totals and are listed for restore', () => {
+    const t = mk(() => {});
+    const stud = line(t, 'stud_92')!;
+    const r = mk(() => {}, (p) => { p.overrides.stud_92 = { removed: true }; });
+    expect(line(r, 'stud_92')).toBeUndefined();
+    expect(r.removed.map((x) => x.id)).toEqual(['stud_92']);
+    expect(r.totals.taxableBuy).toBeCloseTo(t.totals.taxableBuy - stud.costToBuy, 6);
+  });
   it('section names have no numeric index', () => {
     expect(mk(() => {}).lines.every((l) => !/^\d/.test(l.sectionLabel))).toBe(true);
   });
@@ -204,5 +234,19 @@ describe('engine behaviours', () => {
     expect(s.client.materials + s.client.labor + s.client.subs + s.client.permits + s.client.changeOrders).toBeCloseTo(s.grand, 4);
     const tiny = estimate(newProject({ business: { ...newProject().business, minCharge: 1e9 } }, { ...defaultInputs(), sqft: 100 }), catalog);
     expect(tiny.summary.grand).toBe(1e9);
+  });
+  it('labor-only quote excludes materials from the price but keeps the list for the client', () => {
+    const full = mk(() => {});
+    const lo = mk((i) => { i.materialsIncluded = false; });
+    const s = lo.summary;
+    expect(s.materialsIncluded).toBe(false);
+    expect(s.materialsBuy + s.tax + s.materialsMarkup + s.client.materials).toBe(0);
+    expect(s.clientMaterials).toBeCloseTo(full.totals.taxableBuy + full.totals.tax, 6);
+    expect(s.permits).toBeCloseTo(full.summary.permits, 6);
+    expect(s.labor).toBeCloseTo(full.summary.labor, 6);
+    expect(s.grand).toBeLessThan(full.summary.grand);
+    expect(s.client.labor + s.client.subs + s.client.permits + s.client.changeOrders).toBeCloseTo(s.grand, 4);
+    expect(lo.lines.filter((l) => l.include).length).toBe(full.lines.filter((l) => l.include).length);
+    expect(full.summary.clientMaterials).toBe(0);
   });
 });
