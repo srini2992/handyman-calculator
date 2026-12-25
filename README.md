@@ -59,6 +59,7 @@ The app uses **hash routing** and a **relative base (`./`)**, so the same build 
 ### GitHub Pages
 1. Create a GitHub repo and push this project to the `main` branch.
 2. Repo → **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+   Then add a repo variable `DEPLOY_GITHUB_PAGES` = `true` (**Settings → Secrets and variables → Actions → Variables**); the Pages deploy job is skipped without it.
 3. Push to `main`. `.github/workflows/deploy.yml` runs tests, builds, and deploys. Your URL is shown in the workflow summary (`https://<user>.github.io/<repo>/`).
 
 ### Cloudflare Pages (option A: dashboard, no CI needed)

@@ -37,9 +37,11 @@ jobs:
           name: dist
           path: dist
 
+  # Optional: set repo variable DEPLOY_GITHUB_PAGES=true (and enable Pages → Source: GitHub Actions) to use it.
   deploy-github-pages:
     needs: build
     runs-on: ubuntu-latest
+    if: ${{ vars.DEPLOY_GITHUB_PAGES == 'true' }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
