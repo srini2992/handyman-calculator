@@ -44,7 +44,7 @@ export default function TrackingTab({ project, update, est, askAgreed }: TabProp
       {!active && (
         <Banner kind="info">
           <span className="flex flex-wrap items-center gap-2">Payments are tracked once the job is won.
-            <button className="btn btn-sm" onClick={() => { update((p) => { p.status = 'Won'; }); if (project.business.agreedTotal == null) askAgreed?.(); }}><Trophy className="h-3.5 w-3.5" />Mark as Won</button>
+            <button className="btn btn-sm" onClick={() => { update((p) => { p.status = 'Won'; }); if (!s.agreed) askAgreed?.(); }}><Trophy className="h-3.5 w-3.5" />Mark as Won</button>
           </span>
         </Banner>
       )}

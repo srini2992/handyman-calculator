@@ -1,4 +1,5 @@
 import { derive } from './derive';
+import { jobDef, JOB_LABELS } from './jobs';
 import type { Inputs, Project } from './types';
 
 export const OHIO_NOTES = [
@@ -14,6 +15,8 @@ export const OHIO_NOTES = [
 ];
 
 export function warnings(i: Inputs): string[] {
+  const jd = jobDef(i.jobType);
+  if (jd) return jd.items.filter((it) => it.hint?.startsWith('Licensed') && (i.job.items[it.key] ?? 0) > 0).map((it) => `${it.label}: ${it.hint}.`);
   const c = derive(i);
   const w: string[] = [];
   if (i.adv.joistSpacing === 24 && c.hasCeiling) w.push('Joists are 24 in. OC: ceiling uses 5/8 in. (sag-resistant) drywall.');
@@ -29,6 +32,16 @@ export function warnings(i: Inputs): string[] {
 }
 
 export function assumptions(i: Inputs): string[] {
+  const jd = jobDef(i.jobType);
+  if (jd) {
+    const work = jd.items.filter((it) => (i.job.items[it.key] ?? 0) > 0).map((it) => `${i.job.items[it.key]} ${it.unit} ${it.label.toLowerCase()}`);
+    return [
+      `${JOB_LABELS[i.jobType]}: ${work.length ? work.join(', ') : 'no work items entered yet'}.`,
+      ...(jd.items.some((it) => it.perCoat && (i.job.items[it.key] ?? 0) > 0) ? [`${i.job.coats} coat(s) of paint; about 350 sq ft per gallon per coat.`] : []),
+      i.materialsIncluded ? `Materials supplied by the contractor; sales tax ${i.adv.taxRate}%.` : 'Homeowner buys the materials from the list provided; labor is priced separately.',
+      'Prices are estimates and must be confirmed at checkout.',
+    ];
+  }
   const c = derive(i);
   const a: string[] = [
     `${i.sqft.toLocaleString()} sq ft basement; ${i.perimLen} ft perimeter x ${i.perimHeight} ft (${i.perimTreatment === 'furred' ? 'furred 2x4 walls' : i.perimTreatment === 'framed' ? 'already framed' : 'no perimeter treatment'}), ${i.interiorLen} ft of partitions drywalled both sides.`,
@@ -45,6 +58,12 @@ export function assumptions(i: Inputs): string[] {
 export function exclusions(p: Project): string[] {
   const i = p.inputs;
   const e: string[] = [];
+  if (jobDef(i.jobType)) {
+    if (!i.materialsIncluded) e.push('Materials are not included; the homeowner buys them from the list provided.');
+    e.push('Hidden damage, code corrections and permits are not included unless listed.');
+    if (p.exclusions.trim()) e.push(p.exclusions.trim());
+    return e;
+  }
   const fx = i.fixtures;
   const names: Record<string, string> = { showerBase: 'shower base', vanity: 'vanity', toilet: 'toilet', faucet: 'faucet', countertop: 'countertop' };
   const missing = Object.keys(names).filter((k) => !fx[k]?.on).map((k) => names[k]);

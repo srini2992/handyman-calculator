@@ -11,6 +11,7 @@ export * from './labor';
 export * from './summary';
 export * from './notes';
 export * from './links';
+export * from './jobs';
 export { derive, cl } from './derive';
 
 export function estimate(p: Project, catalog: CatalogItem[], laborSettings: LaborSettings = defaultLaborSettings()) {
@@ -20,7 +21,7 @@ export function estimate(p: Project, catalog: CatalogItem[], laborSettings: Labo
   const summary = computeSummary(p, totals, labor);
   return {
     ctx, lines, removed, totals, labor, summary, returns: returnList(lines),
-    warnings: warnings(p.inputs), assumptions: assumptions(p.inputs), exclusions: exclusions(p), codeNotes: OHIO_NOTES,
+    warnings: warnings(p.inputs), assumptions: assumptions(p.inputs), exclusions: exclusions(p), codeNotes: p.inputs.jobType === 'basement' ? OHIO_NOTES : [],
   };
 }
 export type Estimate = ReturnType<typeof estimate>;

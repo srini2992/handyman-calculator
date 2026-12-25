@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import seed from '../data/catalog.seed.json';
-import { estimate, newProject, sampleInputs, defaultInputs, qtyToBuy, type CatalogItem, type Inputs, type Project } from './index';
+import { estimate, jobInputs, newProject, sampleInputs, defaultInputs, qtyToBuy, type CatalogItem, type Inputs, type JobType, type Project } from './index';
 
 const catalog = seed as CatalogItem[];
 const mk = (patch: (i: Inputs) => void, p?: (p: Project) => void) => {
@@ -171,7 +171,7 @@ describe('engine behaviours', () => {
     expect(e.summary.labor).toBe(20000);
     expect(e.summary.subs).toBe(0);
   });
-  it('agreed total replaces the quote, keeps change orders on top and reports the discount', () => {
+  it('legacy agreed total: materials stay as quoted, the rest becomes the agreed labor price', () => {
     const q = mk(() => {}).summary;
     const e = mk(() => {}, (p) => {
       p.business.agreedTotal = 50000;
@@ -182,8 +182,25 @@ describe('engine behaviours', () => {
     expect(e.discount).toBeCloseTo(e.quoted - 51000, 6);
     expect(e.quoted).toBeCloseTo(q.quoted + 1000, 6);
     expect(e.schedule[0].amount).toBeCloseTo(51000 * 0.3, 6);
-    expect(e.client.materials + e.client.labor + e.client.subs + e.client.permits + e.client.changeOrders).toBeCloseTo(51000, 4);
-    expect(e.netProfit).toBeCloseTo(e.profit + e.minChargeAdj - e.discount, 6);
+    expect(e.client.materials + e.client.labor + e.client.changeOrders).toBeCloseTo(51000, 4);
+    expect(e.materialsFinal).toBeCloseTo(e.materialsPrice, 6);
+    expect(e.laborFinal).toBeCloseTo(50000 - e.materialsPrice, 6);
+    expect(e.netProfit).toBeCloseTo(e.profit + e.materialsMarkup + e.minChargeAdj - e.discount, 6);
+  });
+  it('labor and materials are priced separately and can be agreed separately', () => {
+    const q = mk(() => {}).summary;
+    // overhead / profit / contingency apply to the labor side only; materials carry tax + markup
+    expect(q.laborPrice).toBeCloseTo(Math.max(q.laborBase + q.overhead + q.profit + q.contingency, 2500), 6);
+    expect(q.overhead).toBeCloseTo((q.labor + q.subs + q.permits) * 0.1, 6);
+    expect(q.materialsPrice).toBeCloseTo(q.materialsBuy + q.tax + q.materialsMarkup, 6);
+    expect(q.grand).toBeCloseTo(q.laborPrice + q.materialsPrice, 6);
+    const e = mk(() => {}, (p) => { p.business.agreedLabor = 30000; p.business.agreedMaterials = 15000; }).summary;
+    expect(e.grand).toBe(45000);
+    expect(e.laborDiscount).toBeCloseTo(q.laborPrice - 30000, 6);
+    expect(e.materialsDiscount).toBeCloseTo(q.materialsPrice - 15000, 6);
+    // agreed materials are ignored when the homeowner buys them
+    const lo = mk((i) => { i.materialsIncluded = false; }, (p) => { p.business.agreedLabor = 30000; p.business.agreedMaterials = 15000; }).summary;
+    expect(lo.grand).toBe(30000);
   });
   it('project labor rates override the global rate for that role only', () => {
     const t = mk(() => {});
@@ -231,9 +248,10 @@ describe('engine behaviours', () => {
     const e = mk(() => {});
     const s = e.summary;
     expect(s.grand).toBeCloseTo(s.subtotal + s.minChargeAdj, 6);
-    expect(s.client.materials + s.client.labor + s.client.subs + s.client.permits + s.client.changeOrders).toBeCloseTo(s.grand, 4);
+    expect(s.client.materials + s.client.labor + s.client.changeOrders).toBeCloseTo(s.grand, 4);
     const tiny = estimate(newProject({ business: { ...newProject().business, minCharge: 1e9 } }, { ...defaultInputs(), sqft: 100 }), catalog);
-    expect(tiny.summary.grand).toBe(1e9);
+    expect(tiny.summary.laborPrice).toBe(1e9);
+    expect(tiny.summary.grand).toBeCloseTo(1e9 + tiny.summary.materialsPrice, 4);
   });
   it('labor-only quote excludes materials from the price but keeps the list for the client', () => {
     const full = mk(() => {});
@@ -245,8 +263,57 @@ describe('engine behaviours', () => {
     expect(s.permits).toBeCloseTo(full.summary.permits, 6);
     expect(s.labor).toBeCloseTo(full.summary.labor, 6);
     expect(s.grand).toBeLessThan(full.summary.grand);
-    expect(s.client.labor + s.client.subs + s.client.permits + s.client.changeOrders).toBeCloseTo(s.grand, 4);
+    expect(s.client.labor + s.client.changeOrders).toBeCloseTo(s.grand, 4);
     expect(lo.lines.filter((l) => l.include).length).toBe(full.lines.filter((l) => l.include).length);
     expect(full.summary.clientMaterials).toBe(0);
+  });
+});
+
+describe('item-based jobs', () => {
+  const job = (t: JobType, items: Record<string, number>, included = true, p?: (p: Project) => void) => {
+    const i = jobInputs(t, included);
+    i.job.items = items;
+    const proj = newProject({}, i);
+    p?.(proj);
+    return estimate(proj, catalog);
+  };
+  it('painting: paint gallons and hours scale with area and coats; no basement lines', () => {
+    const e = job('painting', { walls: 700, ceilings: 350 });
+    expect(line(e, 'pn_wall')!.qtyNeeded).toBe(4); // 700 sf x 2 coats / 350
+    expect(line(e, 'pn_ceiling')!.qtyNeeded).toBe(2);
+    expect(line(e, 'stud_92')).toBeUndefined();
+    expect(e.lines.every((l) => l.section === 20)).toBe(true);
+    expect(e.labor.rows.find((r) => r.id === 'job:walls')!.hours).toBeCloseTo(700 * 0.012, 6);
+    const three = job('painting', { walls: 700 }, true, (p) => { p.inputs.job.coats = 3; });
+    expect(line(three, 'pn_wall')!.qtyNeeded).toBe(6);
+    expect(three.labor.rows.find((r) => r.id === 'job:walls')!.hours).toBeCloseTo(700 * 0.012 * 1.5, 6);
+  });
+  it('plumbing: labor per item plus setup, materials per item, small-job business defaults', () => {
+    const e = job('plumbing', { toilet: 2, faucet: 1 });
+    expect(e.labor.rows.map((r) => r.id)).toEqual(['job:setup', 'job:faucet', 'job:toilet']);
+    expect(e.labor.totalHours).toBeCloseTo(1 + 1.5 + 4, 6);
+    expect(line(e, 'pl_wax')!.qtyNeeded).toBe(2);
+    expect(line(e, 'pl_supply')!.qtyNeeded).toBe(2);
+    expect(line(e, 'pl_putty')!.qtyNeeded).toBe(1);
+    expect(e.summary.laborPrice).toBeGreaterThanOrEqual(150);
+    expect(e.summary.costPerSqft).toBe(0);
+    expect(e.codeNotes).toEqual([]);
+  });
+  it('homeowner-supplied materials: list kept, materials price 0, labor unchanged', () => {
+    const sup = job('camera', { poe: 4, nvr: 1 });
+    const own = job('camera', { poe: 4, nvr: 1 }, false);
+    expect(line(own, 'cam_cat6')!.qtyNeeded).toBe(300);
+    expect(own.summary.materialsPrice).toBe(0);
+    expect(own.summary.clientMaterials).toBeCloseTo(sup.totals.taxableBuy + sup.totals.tax, 6);
+    expect(own.summary.laborPrice).toBeCloseTo(sup.summary.laborPrice, 6);
+    expect(sup.summary.grand).toBeCloseTo(sup.summary.laborPrice + sup.summary.materialsPrice, 6);
+  });
+  it('empty job only charges the minimum; custom labor tasks add to any job', () => {
+    const e = job('general', {});
+    expect(e.labor.rows).toEqual([]);
+    expect(e.summary.grand).toBe(150);
+    const c = job('general', {}, true, (p) => { p.labor.customTasks = [{ id: 'x', name: 'Fence repair', hours: 4, role: 'handyman' }, { id: 'y', name: 'Haul', hours: 0, role: 'helper', flat: 80 }]; });
+    expect(c.labor.labor).toBeCloseTo(4 * 55 + 80, 6);
+    expect(c.labor.rows.every((r) => r.custom)).toBe(true);
   });
 });

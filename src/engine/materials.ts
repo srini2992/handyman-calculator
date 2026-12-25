@@ -2,6 +2,7 @@ import { BUFFER_MAX, BUFFER_MIN_QTY, NON_TAXABLE_SECTIONS, sectionLabel } from '
 import { derive, cl, type Ctx } from './derive';
 import { hdSearchUrl, lowesSearchUrl, storeLink } from './links';
 import { RULES } from './rules';
+import { jobDef, jobMaterials } from './jobs';
 import type { CatalogItem, CustomLine, Inputs, LineOverride } from './types';
 
 export interface MaterialLine {
@@ -34,10 +35,13 @@ export function generateMaterials(
   const removed: RemovedLine[] = [];
   const bufOverride = inputs.adv.bufferOverridePct;
 
+  // Item-based jobs take quantities from their work items; the basement rules only run for basement jobs.
+  const jobQty = jobDef(inputs.jobType) ? jobMaterials(inputs.jobType, inputs.job) : null;
+
   for (const item of catalog) {
-    const rule = RULES[item.key];
-    if (!rule) continue;
-    const res = rule(ctx);
+    let res: { qty: number; reason: string; price?: number; pack?: number } | null | undefined;
+    if (jobQty) res = jobQty[item.key];
+    else { const rule = RULES[item.key]; if (!rule) continue; res = rule(ctx); }
     if (!res || !(res.qty > 0)) continue;
     const o = overrides[item.key] ?? {};
     if (o.removed) { removed.push({ id: item.key, name: item.name, section: item.section, sectionLabel: sectionLabel(item.section) }); continue; }

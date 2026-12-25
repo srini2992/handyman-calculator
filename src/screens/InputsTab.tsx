@@ -1,6 +1,7 @@
-import { Armchair, BrickWall, Check, ClipboardList, Hammer, Package, Calculator, Clapperboard, DoorOpen, Layers, PaintRoller, ShieldAlert, SlidersHorizontal, Sofa, Speaker, UserRound, Wine } from 'lucide-react';
-import { BAR_OPTIONS, CFG, EQUIPMENT, FIXTURE_KEYS, FLOOR_SOURCES, inputsSchema, type Inputs } from '../engine';
-import { Accordion, Banner, Card, NumField, Select, TextField, Toggle, money0, num } from '../ui/ui';
+import { Armchair, Briefcase, Clock, BrickWall, Check, ClipboardList, Hammer, Package, Calculator, Clapperboard, DoorOpen, Layers, PaintRoller, ShieldAlert, SlidersHorizontal, Sofa, Speaker, UserRound, Wine } from 'lucide-react';
+import { BAR_OPTIONS, CFG, EQUIPMENT, FIXTURE_KEYS, FLOOR_SOURCES, inputsSchema, itemHours, JOB_LABELS, JOB_TAGLINES, JOB_TYPES, jobDef, type Inputs, type JobType } from '../engine';
+import { JOB_ICON, JOB_TINT } from '../ui/jobs';
+import { Accordion, Banner, Card, NumField, Segmented, Select, Stepper, TextField, Toggle, money0, num } from '../ui/ui';
 import type { TabProps } from './types';
 
 export default function InputsTab({ project, update, est }: TabProps) {
@@ -15,10 +16,13 @@ export default function InputsTab({ project, update, est }: TabProps) {
       {est.warnings.map((w, k) => <Banner key={k} kind="warn">{w}</Banner>)}
       {!parsed.success && <Banner kind="error">Check inputs: {parsed.error.issues[0].path.join('.')} – {parsed.error.issues[0].message}</Banner>}
 
+      {i.jobType !== 'basement' && <JobWork project={project} update={update} est={est} />}
+
       <QuoteType included={i.materialsIncluded !== false} materials={est.totals.taxableBuy + est.totals.tax} onChange={(v) => set((x) => { x.materialsIncluded = v; })} />
 
       <Card title="Project" icon={UserRound} subtitle="Client details. The phone's last 4 digits become the client link PIN.">
         <div className="grid gap-3 sm:grid-cols-2">
+          <Select<JobType> label="Job type" value={i.jobType} onChange={(v) => set((x) => { x.jobType = v; })} options={JOB_TYPES.map((t) => ({ value: t, label: JOB_LABELS[t] }))} />
           <TextField label="Client name" value={project.clientName} onChange={(v) => update((p) => { p.clientName = v; })} />
           <TextField label="Phone" type="tel" value={project.clientPhone} onChange={(v) => update((p) => { p.clientPhone = v; })} />
           <TextField label="Email" type="email" value={project.clientEmail} onChange={(v) => update((p) => { p.clientEmail = v; })} />
@@ -29,6 +33,7 @@ export default function InputsTab({ project, update, est }: TabProps) {
         <TextField className="mt-3" label="Scope exclusions (shown on the quote)" multiline value={project.exclusions} onChange={(v) => update((p) => { p.exclusions = v; })} />
       </Card>
 
+      {i.jobType === 'basement' && <>
       <Card title="Size & walls" icon={BrickWall}>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <NumField label="Total sq ft" suffix="sf" value={i.sqft} onChange={(v) => set((x) => { x.sqft = v; })} />
@@ -158,17 +163,18 @@ export default function InputsTab({ project, update, est }: TabProps) {
           ))}
         </dl>
       </Card>
+      </>}
     </div>
   );
 }
 
 function QuoteType({ included, materials, onChange }: { included: boolean; materials: number; onChange: (included: boolean) => void }) {
   const opts = [
-    { v: true, icon: Package, title: 'Labor + materials', desc: 'You buy and supply the materials. Their cost (with your markup) is in the price.' },
-    { v: false, icon: Hammer, title: 'Labor only', desc: 'Client buys the materials. You give them the shopping list.' },
+    { v: true, icon: Package, title: 'Labor + materials', desc: 'You buy and supply the materials. Priced separately from labor, with your markup.' },
+    { v: false, icon: Hammer, title: 'Labor only', desc: 'Homeowner buys the materials. You share the material list.' },
   ];
   return (
-    <Card title="What are you quoting?" icon={ClipboardList} subtitle="Decides whether materials are part of your price.">
+    <Card title="Does this job include material supply?" icon={ClipboardList} subtitle="Labor is always priced on its own. This decides whether you also sell the materials.">
       <div role="radiogroup" aria-label="Quote type" className="grid gap-3 sm:grid-cols-2">
         {opts.map((o) => {
           const on = included === o.v;
@@ -187,9 +193,75 @@ function QuoteType({ included, materials, onChange }: { included: boolean; mater
       </div>
       {!included && (
         <p className="mt-3 animate-fade-in rounded-xl bg-ink-50 p-3 text-sm text-ink-600 dark:bg-ink-800 dark:text-ink-300">
-          The materials list (~{money0(materials)} incl. tax) is still worked out from these inputs. It's left out of your price and shown to the client as a <b>shopping list</b> in the client link. Permits and disposal stay in your price.
+          The materials list (~{money0(materials)} incl. tax) is still worked out from these inputs. It's left out of your price and shown to the client as a <b>shopping list</b> in the client link. Permits and fees stay in your labor price.
         </p>
       )}
     </Card>
+  );
+}
+
+function JobWork({ project, update, est }: TabProps) {
+  const i = project.inputs;
+  const jd = jobDef(i.jobType)!;
+  const Icon = JOB_ICON[i.jobType];
+  const set = (fn: (i: Inputs) => void) => update((p) => fn(p.inputs));
+  const hours = est.labor.rows.filter((r) => r.id.startsWith('job:')).reduce((a, r) => a + r.hours, 0);
+  const used = jd.items.filter((it) => (i.job.items[it.key] ?? 0) > 0).length;
+  const stepOf = (unit: string) => (unit === 'sq ft' ? 50 : unit === 'ft' ? 10 : 1);
+  return (
+    <>
+      <section className="relative overflow-hidden rounded-3xl border border-ink-100 bg-white p-4 shadow-soft dark:border-ink-800 dark:bg-ink-900 sm:p-5">
+        <div aria-hidden className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-gradient-to-br from-brand-400/25 to-amber-300/10 blur-2xl" />
+        <div className="relative flex items-center gap-3">
+          <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ${JOB_TINT[i.jobType]} animate-pop`}><Icon className="h-6 w-6" /></span>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-extrabold tracking-tight">{jd.label} job</h2>
+            <p className="text-sm text-ink-500 dark:text-ink-400">{JOB_TAGLINES[i.jobType]}</p>
+          </div>
+          <div className="text-right">
+            <div className="flex items-center justify-end gap-1 text-[10px] font-semibold uppercase tracking-wide text-ink-400"><Clock className="h-3 w-3" />Labor</div>
+            <div className="text-xl font-extrabold tabular-nums">{num(hours, 1)} h</div>
+          </div>
+        </div>
+      </section>
+
+      <Card title="Work items" icon={Briefcase} subtitle={used ? `${used} item${used > 1 ? 's' : ''} · includes ${jd.setupHours} h setup, travel & cleanup` : 'Enter how many of each. Leave the rest at 0.'}>
+        {jd.id === 'painting' && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-ink-50 p-3 dark:bg-ink-800/60">
+            <span className="text-sm font-semibold">Finish coats</span>
+            <Segmented size="sm" value={String(i.job.coats)} onChange={(v) => set((x) => { x.job.coats = Number(v); })} options={['1', '2', '3'].map((v) => ({ value: v, label: `${v} coat${v === '1' ? '' : 's'}` }))} />
+          </div>
+        )}
+        <ul className="divide-y divide-ink-100 dark:divide-ink-800">
+          {jd.items.map((it) => {
+            const q = i.job.items[it.key] ?? 0;
+            const h = itemHours(it, q, i.job.coats);
+            return (
+              <li key={it.key} className={`flex flex-wrap items-center gap-3 py-3 transition-colors ${q > 0 ? '' : 'opacity-80'}`}>
+                <div className="min-w-[10rem] flex-1">
+                  <div className="flex items-center gap-2 font-semibold">
+                    {it.label}
+                    {it.sub && <span className="pill bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">Licensed sub</span>}
+                  </div>
+                  <div className="text-xs text-ink-500 dark:text-ink-400">
+                    per {it.unit}{it.hint ? ` · ${it.hint}` : ''}
+                    {q > 0 && <span className="ml-1 font-semibold text-brand-600 dark:text-brand-400">· {num(h, 1)} h</span>}
+                  </div>
+                </div>
+                <Stepper label={it.label} value={q} step={stepOf(it.unit)} suffix={it.unit === 'each' ? '' : it.unit} onChange={(v) => set((x) => { x.job.items[it.key] = v; })} />
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-3 text-xs text-ink-500 dark:text-ink-400">Need something not listed? Add it as a custom task on the <b>Labor</b> tab, and add parts on the <b>Materials</b> tab.</p>
+      </Card>
+
+      <Accordion title="Tax & allowances" icon={SlidersHorizontal}>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <NumField label="Sales tax on materials" suffix="%" value={i.adv.taxRate} onChange={(v) => set((x) => { x.adv.taxRate = v; })} />
+          <NumField label="Buffer % override (returnable items)" allowNull suffix="%" value={i.adv.bufferOverridePct} onChange={(v) => set((x) => { x.adv.bufferOverridePct = v; })} hint="Blank = catalog buffers" />
+        </div>
+      </Accordion>
+    </>
   );
 }

@@ -123,7 +123,7 @@ export function Stepper({ value, onChange, step = 5, min = 0, prefix = '', suffi
       <label className="relative">
         <span className="sr-only">{label}</span>
         {prefix && <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-ink-400">{prefix}</span>}
-        <input key={bump} className={`input h-10 min-h-0 w-[5.5rem] text-center text-base font-bold tabular-nums ${bump ? 'animate-pop' : ''} ${prefix ? 'pl-5' : ''}`} inputMode="decimal" value={value}
+        <input key={bump} className={`input h-10 min-h-0 text-center text-base font-bold tabular-nums ${bump ? 'animate-pop' : ''} ${prefix ? 'pl-5' : ''} ${suffix.length > 2 ? 'w-[7rem] pr-10' : 'w-[5.5rem]'}`} inputMode="decimal" value={value}
           onFocus={(e) => e.target.select()} onChange={(e) => { const n = parseFloat(e.target.value.replace(/[^0-9.]/g, '')); onChange(Number.isNaN(n) ? 0 : Math.max(min, n)); }} />
         {suffix && <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-ink-400">{suffix}</span>}
       </label>

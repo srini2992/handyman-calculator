@@ -1,4 +1,4 @@
-import type { Estimate, Project } from '../engine';
+import { JOB_LABELS, type Estimate, type Project } from '../engine';
 import { exportFileName, workbookBlob, type ExportMode } from './excel';
 
 export function downloadBlob(blob: Blob, name: string) {
@@ -13,7 +13,7 @@ export async function downloadExcel(p: Project, e: Estimate, mode: ExportMode) {
 }
 
 export const summaryText = (p: Project, e: Estimate, mode: ExportMode) =>
-  `${p.name} (${p.versionLabel})\n${p.inputs.sqft.toLocaleString()} sq ft basement finish\nTotal: ${money(e.summary.grand)}${mode === 'internal' ? `\nMaterials: ${money(e.summary.materialsBuy + e.summary.tax)}` : ''}`;
+  `${p.name} (${p.versionLabel})\n${p.inputs.jobType === 'basement' ? `${p.inputs.sqft.toLocaleString()} sq ft basement finish` : JOB_LABELS[p.inputs.jobType]}\nLabor: ${money(e.summary.laborFinal)}\n${e.summary.materialsIncluded ? `Materials: ${money(e.summary.materialsFinal)}` : `Materials: bought by you (~${money(e.summary.clientMaterials)})`}\nTotal: ${money(e.summary.grand)}`;
 
 export const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 

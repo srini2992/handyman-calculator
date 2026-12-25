@@ -25,10 +25,8 @@ export default function SummaryTab({ project, update, est, onPrint, askAgreed }:
   const links = fallbackLinks(project, est, mode);
   const c = s.client;
   const slices: Slice[] = [
-    { label: 'Materials', value: c.materials, color: '#f97316' },
     { label: 'Labor', value: c.labor, color: '#0ea5e9' },
-    { label: 'Subcontractors', value: c.subs, color: '#8b5cf6' },
-    { label: 'Permits & fees', value: c.permits, color: '#10b981' },
+    { label: 'Materials', value: c.materials, color: '#f97316' },
     { label: 'Change orders', value: c.changeOrders, color: '#f59e0b' },
   ].filter((x) => x.value > 0.5);
   const sch = s.scheduleTotalPct;
@@ -41,21 +39,25 @@ export default function SummaryTab({ project, update, est, onPrint, askAgreed }:
           <div>
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-ink-300">
               {s.agreed ? <><CheckCircle2 className="h-4 w-4 text-emerald-400" />Final agreed price</> : 'Quoted price'}
-              <span className={`pill normal-case tracking-normal ${s.materialsIncluded ? 'bg-white/10 text-white' : 'bg-amber-400/20 text-amber-200'}`}>{s.materialsIncluded ? 'Labor + materials' : 'Labor only'}</span>
+              <span className={`pill normal-case tracking-normal ${s.materialsIncluded ? 'bg-white/10 text-white' : 'bg-amber-400/20 text-amber-200'}`}>{s.materialsIncluded ? 'Labor + materials' : 'Labor only, client buys materials'}</span>
             </div>
             {!s.materialsIncluded && <p className="mt-1 text-sm text-amber-200/90">Client also buys ~{money0(s.clientMaterials)} in materials (not in this price)</p>}
             <AnimatedMoney value={s.grand} className="mt-1 block text-4xl font-extrabold tracking-tight sm:text-5xl" />
+            <div className="mt-2 flex flex-wrap gap-2 text-sm">
+              <span className="rounded-full bg-sky-400/15 px-3 py-1 font-semibold text-sky-200">Labor {money0(s.laborFinal)}</span>
+              {s.materialsIncluded && <span className="rounded-full bg-brand-400/15 px-3 py-1 font-semibold text-brand-200">Materials {money0(s.materialsFinal)}</span>}
+            </div>
             {s.agreed && Math.abs(s.discount) > 0.5 && (
               <p className="mt-1 text-sm text-ink-300">Quote <span className="line-through">{money0(s.quoted)}</span> · {s.discount > 0 ? 'discount' : 'above quote'} {money0(Math.abs(s.discount))} ({Math.abs(s.discountPct).toFixed(1)}%)</p>
             )}
             {s.changeOrders > 0 && s.agreed && <p className="text-xs text-ink-400">Includes {money0(s.changeOrders)} in approved change orders</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               <button className="btn btn-primary" onClick={askAgreed}><Handshake className="h-4 w-4" />{s.agreed ? 'Change agreed price' : 'Set final agreed price'}</button>
-              {s.agreed && <button className="btn border-white/15 bg-white/10 text-white hover:bg-white/20" onClick={() => update((p) => { p.business.agreedTotal = null; })}>Use quote</button>}
+              {s.agreed && <button className="btn border-white/15 bg-white/10 text-white hover:bg-white/20" onClick={() => update((p) => { p.business.agreedTotal = null; p.business.agreedLabor = null; p.business.agreedMaterials = null; })}>Use quote</button>}
             </div>
             <div className="mt-5 grid grid-cols-3 gap-2 text-sm sm:gap-3">
               <Kpi label="Your profit" v={money0(s.netProfit)} tone={s.netProfit < 0 ? 'text-red-400' : 'text-emerald-400'} />
-              <Kpi label="Per sq ft" v={`$${s.costPerSqft.toFixed(0)}`} />
+              {s.costPerSqft > 0 ? <Kpi label="Per sq ft" v={`$${s.costPerSqft.toFixed(0)}`} /> : <Kpi label="Labor hours" v={est.labor.totalHours.toFixed(1)} />}
               <Kpi label="Deposit" v={money0(s.deposit)} />
             </div>
           </div>
@@ -130,24 +132,29 @@ export default function SummaryTab({ project, update, est, onPrint, askAgreed }:
 
       <Card title="Estimate breakdown" subtitle="Internal view" icon={FileText} tone="ink">
         <table className="w-full text-sm"><tbody>
+          <H>Labor</H>
+          <R k={s.approvedLabor ? 'Final approved labor cost' : 'Labor (self-performed)'} v={s.labor} />
+          {!s.approvedLabor && s.subs > 0 && <R k="Subcontractors (licensed trades)" v={s.subs} />}
+          {s.permits > 0 && <R k="Permits / fees / allowances" v={s.permits} />}
+          <R k={`Overhead (${b.overhead}%)`} v={s.overhead} />
+          <R k={`Profit (${b.profit}%)`} v={s.profit} />
+          <R k={`Contingency (${b.contingency}%)`} v={s.contingency} />
+          {s.minChargeAdj > 0 && <R k="Minimum job charge adjustment" v={s.minChargeAdj} />}
+          <Sub k="Labor price" v={s.laborPrice} />
+          {s.agreed && Math.abs(s.laborDiscount) > 0.5 && <R k="Agreed labor discount" v={-s.laborDiscount} />}
+          <H>Materials</H>
           {s.materialsIncluded ? <>
             <R k="Materials subtotal (taxable)" v={s.materialsBuy} />
             <R k={`Sales tax (${project.inputs.adv.taxRate}%)`} v={s.tax} />
             <R k={`Markup on materials (${b.markupMaterials}%)`} v={s.materialsMarkup} />
-          </> : <R k="Materials: labor-only quote, client buys (not included)" text="—" muted />}
-          <R k={s.approvedLabor ? 'Final approved labor cost' : 'Labor (self-performed)'} v={s.labor} />
-          {!s.approvedLabor && <R k="Subcontractors (licensed trades)" v={s.subs} />}
-          <R k="Permits / dumpster / allowances" v={s.permits} />
-          <R k={`Overhead (${b.overhead}%)`} v={s.overhead} />
-          <R k={`Profit (${b.profit}%)`} v={s.profit} />
-          <R k={`Contingency (${b.contingency}%)`} v={s.contingency} />
-          {s.changeOrders > 0 && <R k="Approved change orders" v={s.changeOrders} />}
-          {s.minChargeAdj > 0 && <R k="Minimum job charge adjustment" v={s.minChargeAdj} />}
-          <tr className="border-t border-ink-200 font-bold dark:border-ink-700"><td className="pt-2">Quoted total</td><td className="pt-2 text-right tabular-nums">{money(s.quoted)}</td></tr>
-          {s.agreed && <R k="Discount agreed with client" v={-s.discount} />}
+            <Sub k="Materials price" v={s.materialsPrice} />
+            {s.agreed && Math.abs(s.materialsDiscount) > 0.5 && <R k="Agreed materials discount" v={-s.materialsDiscount} />}
+          </> : <R k="Homeowner buys from the list (not included)" text="—" muted />}
+          {s.changeOrders > 0 && <><H>Extras</H><R k="Approved change orders" v={s.changeOrders} /></>}
+          <tr className="border-t-2 border-ink-200 font-bold dark:border-ink-700"><td className="pt-2">Quoted total</td><td className="pt-2 text-right tabular-nums">{money(s.quoted)}</td></tr>
           {s.agreed && <tr className="text-base font-extrabold text-brand-600 dark:text-brand-400"><td className="pt-1">Final agreed total</td><td className="pt-1 text-right tabular-nums">{money(s.grand)}</td></tr>}
           <tr><td colSpan={2} className="pt-3" /></tr>
-          <R k="Cost per sq ft" v={s.costPerSqft} muted />
+          {s.costPerSqft > 0 && <R k="Cost per sq ft" v={s.costPerSqft} muted />}
           {!s.materialsIncluded && <R k="Client's materials budget (est., incl. tax)" v={s.clientMaterials} muted />}
           {s.materialsIncluded && <R k="Materials net if buffer returned (incl. tax)" v={s.materialsNetIfReturned} muted />}
           <R k="Home Depot / Lowe's materials (entered prices)" text={`${money(est.totals.hdTotal, 0)} / ${money(est.totals.lowesTotal, 0)}`} muted />
@@ -159,7 +166,7 @@ export default function SummaryTab({ project, update, est, onPrint, askAgreed }:
         <Notes title="Assumptions" items={est.assumptions} />
         <Notes title="Exclusions" items={est.exclusions} />
         <Notes title="Warnings" items={est.warnings} />
-        <Notes title="Ohio / local code notes (verify locally)" items={est.codeNotes} />
+        <Notes title="Local code notes (verify locally)" items={est.codeNotes} />
       </Accordion>
 
       <ChangeOrders project={project} update={update} />
@@ -175,6 +182,9 @@ const Kpi = ({ label, v, tone = '' }: { label: string; v: string; tone?: string 
 const Notes = ({ title, items }: { title: string; items: string[] }) => items.length ? (
   <div className="mb-3 last:mb-0"><h4 className="mb-1 text-xs font-bold uppercase tracking-wide text-ink-500">{title}</h4><ul className="list-disc space-y-0.5 pl-5 text-sm text-ink-700 dark:text-ink-300">{items.map((a, k) => <li key={k}>{a}</li>)}</ul></div>
 ) : null;
+
+const H = ({ children }: { children: string }) => <tr><td colSpan={2} className="pb-1 pt-3 text-[11px] font-bold uppercase tracking-wider text-ink-400 first:pt-0">{children}</td></tr>;
+const Sub = ({ k, v }: { k: string; v: number }) => <tr className="font-semibold"><td className="border-t border-ink-100 pt-1 dark:border-ink-800">{k}</td><td className="border-t border-ink-100 pt-1 text-right tabular-nums dark:border-ink-800">{money(v)}</td></tr>;
 
 function R({ k, v, text, muted }: { k: string; v?: number; text?: string; muted?: boolean }) {
   return <tr className={muted ? 'text-ink-500' : ''}><td className="py-1">{k}</td><td className="text-right tabular-nums">{text ?? money(v ?? 0)}</td></tr>;

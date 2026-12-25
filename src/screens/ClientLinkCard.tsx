@@ -23,7 +23,7 @@ export default function ClientLinkCard({ project, est, kind }: { project: Projec
     try { await navigator.clipboard.writeText(url); toast(open ? 'Opened in a new tab · link copied' : 'Link copied'); } catch { if (!open) toast('Copy the link below'); }
   };
   const what = payments ? 'payment status (amount paid and what is left)' : 'materials, labor cost and shopping checklist';
-  const text = encodeURIComponent(`${payments ? 'Track your project payments' : 'Your basement project materials and checklist'}: ${link}\nI will send your PIN separately.`);
+  const text = encodeURIComponent(`${payments ? 'Track your project payments' : 'Your project materials and checklist'}: ${link}\nI will send your PIN separately.`);
 
   return (
     <Card title={payments ? 'Client payment tracker' : 'Client link'} subtitle={`Read-only page for your client: ${what}`} icon={Link2} tone="violet">
@@ -49,7 +49,7 @@ export default function ClientLinkCard({ project, est, kind }: { project: Projec
               <div className="flex flex-wrap gap-2">
                 <a className="btn btn-sm" href={`https://wa.me/?text=${text}`} target="_blank" rel="noopener noreferrer"><MessageCircle className="h-3.5 w-3.5" />WhatsApp</a>
                 <a className="btn btn-sm" href={`sms:${project.clientPhone.replace(/[^\d+]/g, '')}?&body=${text}`}><MessageSquare className="h-3.5 w-3.5" />SMS</a>
-                <a className="btn btn-sm" href={`mailto:${project.clientEmail}?subject=${encodeURIComponent('Your basement project')}&body=${text}`}><Mail className="h-3.5 w-3.5" />Email</a>
+                <a className="btn btn-sm" href={`mailto:${project.clientEmail}?subject=${encodeURIComponent(`Your project: ${project.name}`)}&body=${text}`}><Mail className="h-3.5 w-3.5" />Email</a>
                 {'share' in navigator && <button className="btn btn-sm" onClick={() => navigator.share({ title: project.name, url: link }).catch(() => {})}><Share2 className="h-3.5 w-3.5" />Share…</button>}
               </div>
             </div>

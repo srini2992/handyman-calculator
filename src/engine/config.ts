@@ -20,6 +20,12 @@ export const SECTIONS: Record<number, string> = {
   17: 'Tile & Wet Areas',
   18: 'Owner-Supplied Fixtures',
   19: 'Media Equipment (optional)',
+  20: 'Painting',
+  21: 'Plumbing',
+  22: 'Electrical',
+  23: 'Cameras & Security',
+  24: 'Appliances',
+  25: 'General Handyman',
 };
 /** Section name without a numeric index (index removed per request). */
 export const sectionLabel = (n: number) => SECTIONS[n] ?? `Section ${n}`;
@@ -164,6 +170,8 @@ export const LABOR_TASKS: LaborTaskDef[] = [
 export const DEFAULT_BUSINESS = {
   approvedLabor: null as number | null,
   agreedTotal: null as number | null,
+  agreedLabor: null as number | null,
+  agreedMaterials: null as number | null,
   markupMaterials: 10, overhead: 10, profit: 10, contingency: 5, minCharge: 2500, depositPct: 30,
   schedule: [
     { label: 'Rough-ins passed', pct: 30 },

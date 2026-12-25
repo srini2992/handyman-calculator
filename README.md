@@ -1,6 +1,15 @@
-# Basement Estimator
+# Handyman Estimator
 
-Internal, mobile-first, offline-capable (PWA) estimating tool for basement-finishing contractors, with a responsive design (bottom tab bar on phones, sidebar totals on desktop) and light motion that respects `prefers-reduced-motion`. Local-first: all data lives in IndexedDB on the device. No backend required.
+Internal, mobile-first, offline-capable (PWA) estimating tool for handymen and small contractors, with a responsive design (bottom tab bar on phones, sidebar totals on desktop) and light motion that respects `prefers-reduced-motion`. Local-first: all data lives in IndexedDB on the device. No backend required.
+
+**Job types:** pick one when creating a project — Basement finishing (full measurement-driven engine), Painting, Plumbing, Electrical, Camera / security, Appliance install, or General handyman. Non-basement jobs are item-based: enter how many of each work item (e.g. 3 outlets, 1 toilet, 400 sq ft of walls) and the app derives labor hours and a material list (`src/engine/jobs.ts`). Custom labor tasks can be added to any job on the Labor tab.
+
+**Material supply:** every job asks whether you supply materials or just share the list with the homeowner. The material list is always calculated; when the homeowner buys, it is excluded from your price and shown as a shopping list in the client link.
+
+**Pricing:** labor and materials are always two separate prices.
+- Labor price = labor + subs + permits/fees, plus overhead, profit and contingency (raised to the minimum job charge).
+- Materials price = materials + sales tax + your markup (0 when the homeowner buys).
+- Total = labor price + materials price + approved change orders. Final agreed labor and materials prices can be set separately after bargaining.
 
 **Stack:** Vite + React + TypeScript + Tailwind, Dexie (IndexedDB), ExcelJS (client-side .xlsx), Zod, Vitest, vite-plugin-pwa.
 
@@ -23,8 +32,9 @@ src/engine/      Pure TypeScript, zero UI/DOM dependencies
   rules.ts       Named quantity rules, one per catalog key -> {qty, reason, price?, pack?}
   materials.ts   Catalog + rules + per-project overrides -> lines; totals; return list
   labor.ts       Task hours from drivers, scenario/assist, roles, flat-price subs, duration
-  summary.ts     Markup/tax/overhead/profit/contingency/min charge/deposit, client-copy allocation
-  notes.ts       Warnings, assumptions, exclusions, Ohio code notes
+  summary.ts     Separate labor price and materials price, agreed prices, deposit and schedule
+  jobs.ts        Item-based job definitions (painting, plumbing, electrical, cameras, appliances, general)
+  notes.ts       Warnings, assumptions, exclusions, Ohio code notes (basement)
 src/data/catalog.seed.json   Price book seed, converted from Basement_Material_List.xlsx (+ new sections)
 src/storage/     Repository interface, Dexie implementation, backup/restore (Zod-validated)
 src/export/      Excel workbook builder (formulas), Web Share, CSV price book

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Archive, ArchiveRestore, BookOpen, Copy, FolderOpen, HardHat, MapPin, Plus, Search, Settings, Trash2, User, Wallet, Clock, TrendingUp, BadgeCheck, Clapperboard, Home } from 'lucide-react';
-import { estimate, newProject, STATUSES, type Project, type Status } from '../engine';
+import { Archive, ArchiveRestore, BookOpen, Check, Copy, FolderOpen, HardHat, MapPin, Package, Plus, Search, Settings, ShoppingCart, Trash2, User, Wallet, Clock, TrendingUp, BadgeCheck, Clapperboard, Home } from 'lucide-react';
+import { estimate, jobInputs, JOB_LABELS, JOB_TAGLINES, JOB_TYPES, newProject, STATUSES, type JobType, type Project, type Status } from '../engine';
 import { repo } from '../storage';
 import { useApp } from '../state';
 import { TEMPLATES } from '../templates';
 import { BasementArt, Logo } from '../ui/art';
+import { JOB_ICON, JOB_TINT } from '../ui/jobs';
 import { AnimatedMoney, Bar, EmptyState, Modal, StatusPill, TextField, money0, statusDot, useToast } from '../ui/ui';
 
 type Filter = 'All' | Status | 'Archived';
@@ -22,13 +23,16 @@ export default function Dashboard() {
   const [creating, setCreating] = useState(false);
   const [tpl, setTpl] = useState(TEMPLATES[0].id);
   const [name, setName] = useState('');
+  const [job, setJob] = useState<JobType>('painting');
+  const [supply, setSupply] = useState<boolean | null>(null);
+  const openCreate = () => { setName(''); setSupply(null); setCreating(true); };
 
   const load = async () => setProjects((await repo.listProjects()).sort((a, b) => b.updatedAt - a.updatedAt));
   useEffect(() => { void load(); }, []);
 
   const info = useMemo(() => new Map((projects ?? []).map((p) => {
     const s = estimate(p, catalog, laborSettings).summary;
-    return [p.id, { grand: s.grand, quoted: s.quoted, agreed: s.agreed, paid: p.payments.reduce((a, x) => a + x.amount, 0) }];
+    return [p.id, { grand: s.grand, quoted: s.quoted, agreed: s.agreed, labor: s.laborFinal, materials: s.materialsFinal, paid: p.payments.reduce((a, x) => a + x.amount, 0) }];
   })), [projects, catalog, laborSettings]);
 
   const live = (projects ?? []).filter((p) => !p.archived);
@@ -53,8 +57,11 @@ export default function Dashboard() {
   });
 
   const create = async () => {
+    if (supply == null) return;
     const t = TEMPLATES.find((x) => x.id === tpl)!;
-    const p = newProject({ name: name || (t.id === 'basic' ? 'New basement' : t.name) }, t.inputs());
+    const inputs = job === 'basement' ? { ...t.inputs(), materialsIncluded: supply } : jobInputs(job, supply);
+    const fallback = job === 'basement' ? (t.id === 'basic' ? 'New basement' : t.name) : `New ${JOB_LABELS[job].toLowerCase()} job`;
+    const p = newProject({ name: name.trim() || fallback }, inputs);
     await repo.saveProject(p); nav(`/project/${p.id}`);
   };
   const duplicate = async (p: Project) => {
@@ -73,7 +80,7 @@ export default function Dashboard() {
         <div aria-hidden className="absolute -bottom-24 left-10 h-56 w-56 rounded-full bg-sky-400/10 blur-3xl" />
         <div className="relative mx-auto max-w-5xl px-4 pb-6 pt-[max(1rem,env(safe-area-inset-top))]">
           <header className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5"><Logo className="h-9 w-9" /><span className="text-base font-extrabold tracking-tight">Basement Estimator</span></div>
+            <div className="flex items-center gap-2.5"><Logo className="h-9 w-9" /><span className="text-base font-extrabold tracking-tight">Handyman Estimator</span></div>
             <nav className="flex gap-1">
               <NavIcon to="/pricebook" label="Price book" icon={BookOpen} />
               <NavIcon to="/labor-settings" label="Labor rates" icon={HardHat} />
@@ -84,7 +91,7 @@ export default function Dashboard() {
             <div className="animate-fade-up">
               <p className="text-sm font-medium text-ink-300">{greeting()}</p>
               <h1 className="mt-1 text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">Your jobs <span className="text-gradient">at a glance</span></h1>
-              <button className="btn btn-primary mt-4 hidden md:inline-flex" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New project</button>
+              <button className="btn btn-primary mt-4 hidden md:inline-flex" onClick={openCreate}><Plus className="h-4 w-4" /> New project</button>
             </div>
             <BasementArt className="mx-auto hidden w-full max-w-[260px] drop-shadow-2xl md:block" />
           </div>
@@ -117,7 +124,7 @@ export default function Dashboard() {
         {projects !== null && shown.length === 0 && (
           <EmptyState icon={FolderOpen} title={projects.length ? 'Nothing matches' : 'No projects yet'}>
             {projects.length ? 'Try another search or status.' : 'Create your first estimate: measurements in, materials, labor and a client-ready price out.'}
-            {!projects.length && <button className="btn btn-primary mx-auto mt-3" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New project</button>}
+            {!projects.length && <button className="btn btn-primary mx-auto mt-3" onClick={openCreate}><Plus className="h-4 w-4" /> New project</button>}
           </EmptyState>
         )}
         <div key={status + q.length} className="stagger grid gap-3 sm:grid-cols-2">
@@ -138,14 +145,14 @@ export default function Dashboard() {
                   </div>
                   <div className="mt-4 flex items-end justify-between gap-2">
                     <div className="text-xs text-ink-500 dark:text-ink-400">
-                      <span className="font-medium">{p.inputs.sqft.toLocaleString()} sq ft</span> · {p.versionLabel}
+                      <JobTag type={p.inputs.jobType} sqft={p.inputs.sqft} /> · {p.versionLabel}
                       <span className="mt-0.5 flex items-center gap-1"><Clock className="h-3 w-3" />{new Date(p.updatedAt).toLocaleDateString()}</span>
                     </div>
                     <div className="text-right">
                       {i.agreed && i.quoted - i.grand > 0.5 && <div className="text-xs text-ink-400 line-through">{money0(i.quoted)}</div>}
                       <div className="text-xl font-extrabold tracking-tight text-ink-900 dark:text-white">{money0(i.grand)}</div>
                       {i.agreed && <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-600">Agreed price</div>}
-                      {p.inputs.materialsIncluded === false && <div className="text-[10px] font-bold uppercase tracking-wide text-amber-600">Labor only</div>}
+                      <div className="text-[11px] text-ink-500 dark:text-ink-400">Labor {money0(i.labor)} · {p.inputs.materialsIncluded === false ? <span className="font-semibold text-amber-600">client buys materials</span> : <>Materials {money0(i.materials)}</>}</div>
                     </div>
                   </div>
                   {(i.paid > 0 || isActive(p)) && (
@@ -166,30 +173,68 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <button className="btn btn-primary fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-5 z-30 h-14 rounded-2xl px-5 text-base md:hidden" onClick={() => setCreating(true)}>
+      <button className="btn btn-primary fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-5 z-30 h-14 rounded-2xl px-5 text-base md:hidden" onClick={openCreate}>
         <Plus className="h-5 w-5" /> New project
       </button>
 
       {creating && (
         <Modal title="New project" icon={Plus} onClose={() => setCreating(false)}>
-          <div className="space-y-4">
-            <TextField label="Project name" value={name} onChange={setName} placeholder="e.g. Smith basement" />
+          <div className="space-y-5">
             <div>
-              <span className="label">Start from</span>
-              <div className="grid gap-2">
-                {TEMPLATES.map((t) => {
-                  const Icon = TPL_ICON[t.id] ?? Home;
+              <span className="label">What's the job?</span>
+              <div role="radiogroup" aria-label="Job type" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {JOB_TYPES.map((t) => {
+                  const Icon = JOB_ICON[t];
+                  const on = job === t;
                   return (
-                    <button key={t.id} onClick={() => setTpl(t.id)} aria-pressed={tpl === t.id}
-                      className={`flex items-start gap-3 rounded-2xl border-2 p-3 text-left transition-all ${tpl === t.id ? 'border-brand-500 bg-brand-50/60 dark:bg-brand-500/10' : 'border-ink-100 hover:border-ink-200 dark:border-ink-800'}`}>
-                      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${tpl === t.id ? 'bg-brand-500 text-white' : 'bg-ink-100 text-ink-600 dark:bg-ink-800 dark:text-ink-300'}`}><Icon className="h-5 w-5" /></span>
-                      <span><span className="block text-sm font-bold">{t.name}</span><span className="text-xs text-ink-500 dark:text-ink-400">{t.description}</span></span>
+                    <button key={t} type="button" role="radio" aria-checked={on} onClick={() => setJob(t)}
+                      className={`group relative flex flex-col items-start gap-2 rounded-2xl border-2 p-3 text-left transition-all duration-200 ${on ? 'border-brand-500 bg-brand-50/60 shadow-glow dark:bg-brand-500/10' : 'border-ink-100 hover:-translate-y-0.5 hover:border-ink-200 dark:border-ink-800'}`}>
+                      <span className={`grid h-10 w-10 place-items-center rounded-xl transition-transform duration-300 group-hover:scale-110 ${on ? 'bg-brand-500 text-white' : JOB_TINT[t]}`}><Icon className="h-5 w-5" /></span>
+                      <span><span className="block text-sm font-bold leading-tight">{JOB_LABELS[t]}</span><span className="block text-[11px] leading-snug text-ink-500 dark:text-ink-400">{JOB_TAGLINES[t]}</span></span>
+                      {on && <span className="absolute right-2 top-2 grid h-5 w-5 animate-pop place-items-center rounded-full bg-brand-500 text-white"><Check className="h-3 w-3" /></span>}
                     </button>
                   );
                 })}
               </div>
             </div>
-            <button className="btn btn-primary w-full" onClick={create}>Create project</button>
+            {job === 'basement' && (
+              <div className="animate-fade-in">
+                <span className="label">Start from</span>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {TEMPLATES.map((t) => {
+                    const Icon = TPL_ICON[t.id] ?? Home;
+                    return (
+                      <button key={t.id} onClick={() => setTpl(t.id)} aria-pressed={tpl === t.id}
+                        className={`flex items-start gap-3 rounded-2xl border-2 p-3 text-left transition-all ${tpl === t.id ? 'border-brand-500 bg-brand-50/60 dark:bg-brand-500/10' : 'border-ink-100 hover:border-ink-200 dark:border-ink-800'}`}>
+                        <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${tpl === t.id ? 'bg-brand-500 text-white' : 'bg-ink-100 text-ink-600 dark:bg-ink-800 dark:text-ink-300'}`}><Icon className="h-4 w-4" /></span>
+                        <span><span className="block text-sm font-bold">{t.name}</span><span className="text-xs text-ink-500 dark:text-ink-400">{t.description}</span></span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            <div>
+              <span className="label">Does this job include material supply?</span>
+              <div role="radiogroup" aria-label="Material supply" className="grid gap-2 sm:grid-cols-2">
+                {([
+                  { v: true, icon: Package, title: 'Yes, I supply materials', desc: 'Materials priced separately from labor, with your markup.' },
+                  { v: false, icon: ShoppingCart, title: 'No, share the list', desc: 'Homeowner buys them. You quote labor and share the list.' },
+                ] as const).map((o) => {
+                  const on = supply === o.v;
+                  return (
+                    <button key={o.title} type="button" role="radio" aria-checked={on} onClick={() => setSupply(o.v)}
+                      className={`flex items-start gap-3 rounded-2xl border-2 p-3 text-left transition-all duration-200 ${on ? 'border-brand-500 bg-brand-50/60 dark:bg-brand-500/10' : 'border-ink-100 hover:border-ink-200 dark:border-ink-800'}`}>
+                      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl transition-colors ${on ? 'bg-brand-500 text-white' : 'bg-ink-100 text-ink-600 dark:bg-ink-800 dark:text-ink-300'}`}><o.icon className="h-4 w-4" /></span>
+                      <span><span className="block text-sm font-bold">{o.title}</span><span className="text-xs text-ink-500 dark:text-ink-400">{o.desc}</span></span>
+                    </button>
+                  );
+                })}
+              </div>
+              {supply == null && <p className="mt-1.5 text-xs text-amber-600">Pick one to continue. You can change it later.</p>}
+            </div>
+            <TextField label="Project name (optional)" value={name} onChange={setName} placeholder={job === 'basement' ? 'e.g. Smith basement' : `e.g. Smith ${JOB_LABELS[job].toLowerCase()}`} />
+            <button className="btn btn-primary w-full" disabled={supply == null} onClick={create}>Create project</button>
           </div>
         </Modal>
       )}
@@ -202,5 +247,15 @@ function NavIcon({ to, label, icon: Icon }: { to: string; label: string; icon: t
     <Link to={to} className="flex min-h-touch items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-ink-200 transition hover:bg-white/10 hover:text-white" aria-label={label} title={label}>
       <Icon className="h-5 w-5" /><span className="hidden sm:inline">{label}</span>
     </Link>
+  );
+}
+
+function JobTag({ type, sqft }: { type: JobType; sqft: number }) {
+  const Icon = JOB_ICON[type];
+  return (
+    <span className="inline-flex items-center gap-1 font-medium">
+      <span className={`grid h-5 w-5 place-items-center rounded-md ${JOB_TINT[type]}`}><Icon className="h-3 w-3" /></span>
+      {type === 'basement' ? `${sqft.toLocaleString()} sq ft` : JOB_LABELS[type]}
+    </span>
   );
 }

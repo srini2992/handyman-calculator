@@ -14,9 +14,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: 'Basement Estimator',
-        short_name: 'Basement Est.',
-        description: 'Internal basement-finishing estimator for contractors',
+        name: 'Handyman Estimator',
+        short_name: 'Handyman Est.',
+        description: 'Handyman job estimator: labor and materials quotes for any job',
         theme_color: '#1a1f2c',
         background_color: '#ffffff',
         display: 'standalone',

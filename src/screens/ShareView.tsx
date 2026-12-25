@@ -40,7 +40,7 @@ export default function ShareView() {
 
   if (!data) {
     return (
-      <GateShell title="Your basement project" subtitle="Enter the 4-digit PIN from your contractor (last 4 digits of your phone number)." art={<BasementArt className="w-44" />}>
+      <GateShell title="Your project" subtitle="Enter the 4-digit PIN from your contractor (last 4 digits of your phone number)." art={<BasementArt className="w-44" />}>
         <PinInput value={pin} error={!!err} onChange={(v) => { setPin(v.slice(0, 4)); setErr(''); }} onEnter={unlock} />
         {err && <p className="text-center text-sm font-medium text-red-600">{err}</p>}
         <button className="btn btn-primary w-full" disabled={pin.length !== 4 || busy} onClick={unlock}>{busy ? 'Checking…' : <><Lock className="h-4 w-4" />Open</>}</button>
@@ -63,7 +63,7 @@ export default function ShareView() {
       <header className="relative overflow-hidden bg-gradient-to-br from-ink-900 to-ink-800 text-white">
         <div aria-hidden className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-brand-500/25 blur-3xl" />
         <div className="relative mx-auto max-w-3xl px-4 pb-6 pt-[max(1rem,env(safe-area-inset-top))]">
-          <div className="flex items-center gap-2 text-sm font-semibold text-ink-300"><Logo className="h-7 w-7" />Project update<span className="pill ml-auto bg-white/10 text-white"><Eye className="h-3 w-3" />Read-only</span></div>
+          <div className="flex items-center gap-2 text-sm font-semibold text-ink-300"><Logo className="h-7 w-7" />{data.job ? `${data.job} project` : 'Project update'}<span className="pill ml-auto bg-white/10 text-white"><Eye className="h-3 w-3" />Read-only</span></div>
           <h1 className="mt-4 animate-fade-up text-2xl font-extrabold tracking-tight sm:text-3xl">{data.name}</h1>
           <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-ink-300">
             {data.client && <span>{data.client}</span>}
@@ -84,6 +84,16 @@ export default function ShareView() {
         {show === 'payments' && data.pay && (
           <div key="pay" className="stagger space-y-4">
             <PaymentsHero pay={data.pay} forClient />
+            {data.pay.lp != null && (
+              <section className="card">
+                <h2 className="mb-2 text-sm font-bold">What your price covers</h2>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="rounded-2xl bg-sky-50 p-3 dark:bg-sky-500/10"><div className="text-xs font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">Labor</div><div className="text-xl font-extrabold tabular-nums">{money(data.pay.lp, 0)}</div></div>
+                  <div className="rounded-2xl bg-brand-50 p-3 dark:bg-brand-500/10"><div className="text-xs font-semibold uppercase tracking-wide text-brand-700 dark:text-brand-300">Materials</div><div className="text-xl font-extrabold tabular-nums">{data.pay.mp ? money(data.pay.mp, 0) : <span className="text-base text-ink-500">You buy them</span>}</div></div>
+                </div>
+                {!!data.pay.co && <p className="mt-2 text-xs text-ink-500">Plus {money(data.pay.co, 0)} in approved change orders.</p>}
+              </section>
+            )}
             <PaymentHistory list={data.pay.list} title="Your payments" />
             <p className="text-center text-xs text-ink-500">This is a snapshot from {data.date}. Ask your contractor for a fresh link after your next payment.</p>
           </div>

@@ -1,5 +1,6 @@
 import { ASSIST_REDUCTION, DEFAULT_RATES, LABOR_TASKS, ROLE_LABELS, SCENARIOS, DAYS_PER_WEEK, type RoleId } from './config';
 import { cl, derive, type Ctx } from './derive';
+import { jobDef, itemHours } from './jobs';
 import type { Inputs, LaborSettings, LaborState } from './types';
 
 export function defaultLaborSettings(): LaborSettings {
@@ -42,6 +43,8 @@ const FN: Record<string, HoursFn> = {
 export interface LaborRow {
   id: string; name: string; role: string; roleLabel: string; category: string; sub: boolean;
   driver: string; baseHours: number; hours: number; rate: number; flat?: number; cost: number; reduction: number;
+  /** Added by hand in the Labor tab (edited via labor.customTasks, not taskOverrides). */
+  custom?: boolean;
 }
 export interface LaborResult { rows: LaborRow[]; totalHours: number; labor: number; subs: number; total: number; weeks: number; days: number }
 
@@ -49,7 +52,35 @@ export function computeLabor(inputs: Inputs, state: LaborState, settings: LaborS
   const c = derive(inputs);
   const mult = settings.scenarios[state.scenario] ?? 1;
   const rows: LaborRow[] = [];
-  for (const t of LABOR_TASKS) {
+  const rateOf = (role: string) => state.rates?.[role] ?? settings.rates[role] ?? 0;
+  const jd = jobDef(inputs.jobType);
+  if (jd) {
+    // Item-based job: one row per work item with a quantity, plus setup / travel / cleanup.
+    const coats = inputs.job.coats;
+    const items = jd.items.filter((it) => (inputs.job.items[it.key] ?? 0) > 0);
+    const defs = [
+      ...(items.length ? [{ id: 'job:setup', name: 'Setup, travel & cleanup', hours: jd.setupHours, role: 'handyman', sub: false, driver: 'per visit' }] : []),
+      ...items.map((it) => {
+        const q = inputs.job.items[it.key];
+        return { id: `job:${it.key}`, name: it.label, hours: itemHours(it, q, coats), role: it.role ?? 'handyman', sub: !!it.sub,
+          driver: `${q} ${it.unit} × ${it.hours} h${it.perCoat ? ` (${coats} coats)` : ''}` };
+      }),
+    ];
+    for (const d of defs) {
+      const o = state.taskOverrides[d.id] ?? {};
+      if (o.enabled === false) continue;
+      const base = o.hours ?? d.hours;
+      const reduction = (settings.assist[jd.category] ?? 0) * (state.assistPct / 100);
+      const hours = base * mult * (1 - reduction);
+      const role = o.role ?? d.role;
+      const rate = rateOf(role);
+      rows.push({
+        id: d.id, name: d.name, role, roleLabel: ROLE_LABELS[role as RoleId] ?? role, category: jd.category, sub: o.sub ?? d.sub,
+        driver: o.hours != null ? 'manual hours' : d.driver, baseHours: base, hours, rate, flat: o.flat, cost: o.flat != null ? o.flat : hours * rate, reduction,
+      });
+    }
+  }
+  for (const t of jd ? [] : LABOR_TASKS) {
     const o = state.taskOverrides[t.id] ?? {};
     if (o.enabled === false) continue;
     const ts = settings.tasks[t.id] ?? {};
@@ -60,12 +91,21 @@ export function computeLabor(inputs: Inputs, state: LaborState, settings: LaborS
     const reduction = (settings.assist[t.category] ?? 0) * (state.assistPct / 100);
     const hours = base * mult * (1 - reduction);
     const role = o.role ?? ts.role ?? t.role;
-    const rate = state.rates?.[role] ?? settings.rates[role] ?? 0;
+    const rate = rateOf(role);
     const sub = o.sub ?? ts.sub ?? t.sub ?? false;
     rows.push({
       id: t.id, name: t.name, role, roleLabel: ROLE_LABELS[role as RoleId] ?? role, category: t.category, sub,
       driver: o.hours != null ? 'manual hours' : res?.driver ?? '', baseHours: base, hours, rate, flat: o.flat,
       cost: o.flat != null ? o.flat : hours * rate, reduction,
+    });
+  }
+  for (const t of state.customTasks ?? []) {
+    const rate = rateOf(t.role);
+    const flat = t.flat ?? undefined;
+    const hours = t.hours; // typed by hand: no scenario multiplier
+    rows.push({
+      id: t.id, name: t.name || 'Custom task', role: t.role, roleLabel: ROLE_LABELS[t.role as RoleId] ?? t.role, category: 'other', sub: false,
+      driver: 'added by you', baseHours: t.hours, hours, rate, flat, cost: flat != null ? flat : hours * rate, reduction: 0, custom: true,
     });
   }
   const totalHours = rows.reduce((a, r) => a + r.hours, 0);

@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { BadgeDollarSign, CalendarDays, ChevronDown, Clock, HardHat, ListChecks, RotateCcw, Save, SlidersHorizontal, Users } from 'lucide-react';
-import { ROLE_LABELS, type RoleId } from '../engine';
+import { BadgeDollarSign, CalendarDays, ChevronDown, Clock, HardHat, ListChecks, Plus, RotateCcw, Save, SlidersHorizontal, Trash2, Users } from 'lucide-react';
+import { ROLE_LABELS, type CustomTask, type RoleId } from '../engine';
 import { useApp } from '../state';
-import { Accordion, AnimatedMoney, Card, NumField, Segmented, Select, Toggle, money0, num, useToast } from '../ui/ui';
+import { Accordion, AnimatedMoney, Card, NumField, Segmented, Select, TextField, Toggle, money0, num, useToast } from '../ui/ui';
 import RatesEditor, { type RoleUsage } from './RatesEditor';
 import type { TabProps } from './types';
 
@@ -20,6 +20,20 @@ export default function LaborTab({ project, update, est }: TabProps) {
       if (patch === null) Reflect.deleteProperty(p.labor.taskOverrides, id);
       else p.labor.taskOverrides[id] = { ...p.labor.taskOverrides[id], ...patch };
     });
+  const setCustom = (id: string, patch: Partial<CustomTask> | null) =>
+    update((p) => {
+      const list = (p.labor.customTasks ??= []);
+      const k = list.findIndex((t) => t.id === id);
+      if (k < 0) return;
+      if (patch === null) list.splice(k, 1);
+      else Object.assign(list[k], patch);
+    });
+  const addCustom = () => {
+    const id = `custom:${crypto.randomUUID()}`;
+    update((p) => { (p.labor.customTasks ??= []).push({ id, name: '', hours: 1, role: 'handyman', flat: null }); });
+    setOpen(id);
+  };
+  const cats = [...new Set(lab.rows.map((r) => (r.category in CAT_COLOR ? r.category : 'other')))];
   const totalH = lab.rows.reduce((a, r) => a + r.hours, 0) || 1;
   const roles = Object.keys(ROLE_LABELS) as RoleId[];
   const rates = useMemo(() => Object.fromEntries(roles.map((r) => [r, L.rates?.[r] ?? laborSettings.rates[r] ?? 0])), [L.rates, laborSettings.rates]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -76,7 +90,9 @@ export default function LaborTab({ project, update, est }: TabProps) {
           hint={`Estimated labor + subs: ${money0(lab.total)}. When set, it replaces the estimate in the totals.`} />
       </Card>
 
-      <Card title="Tasks" subtitle="Tap a task to change hours, trade, or set a flat sub price" icon={ListChecks} tone="ink">
+      <Card title="Tasks" subtitle="Tap a task to change hours, trade, or set a flat price" icon={ListChecks} tone="ink"
+        right={<button className="btn btn-sm" onClick={addCustom}><Plus className="h-3.5 w-3.5" />Add task</button>}>
+        {lab.rows.length === 0 && <p className="py-4 text-center text-sm text-ink-500">No tasks yet. Enter work items on the Inputs tab or add your own task.</p>}
         <ul className="-mx-1 divide-y divide-ink-100 dark:divide-ink-800">
           {lab.rows.map((r) => {
             const o = L.taskOverrides[r.id] ?? {};
@@ -89,6 +105,7 @@ export default function LaborTab({ project, update, est }: TabProps) {
                   <span className="min-w-0 flex-1 text-sm">
                     <span className="flex items-center gap-1.5 font-semibold">{r.name}
                       {r.sub && <span className="pill bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">sub</span>}
+                      {r.custom && <span className="pill bg-brand-100 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">custom</span>}
                       {edited && <span className="h-1.5 w-1.5 rounded-full bg-brand-500" title="Edited" />}
                     </span>
                     <span className="block truncate text-xs text-ink-500 dark:text-ink-400">{r.driver}</span>
@@ -99,7 +116,20 @@ export default function LaborTab({ project, update, est }: TabProps) {
                   </span>
                   <ChevronDown className={`h-4 w-4 shrink-0 text-ink-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                 </button>
-                {isOpen && (
+                {isOpen && r.custom && (() => {
+                  const t = L.customTasks?.find((x) => x.id === r.id);
+                  if (!t) return null;
+                  return (
+                    <div className="mb-3 grid animate-slide-down grid-cols-2 gap-3 rounded-2xl bg-ink-50 p-3 dark:bg-ink-800/50">
+                      <TextField className="col-span-2" label="Task name" value={t.name} placeholder="e.g. Hang TV mount" onChange={(v) => setCustom(t.id, { name: v })} />
+                      <NumField label="Hours" value={t.hours} step={0.5} onChange={(v) => setCustom(t.id, { hours: v })} />
+                      <Select label="Trade" value={t.role} onChange={(v) => setCustom(t.id, { role: v })} options={roles.map((k) => ({ value: k as string, label: ROLE_LABELS[k] }))} />
+                      <NumField className="col-span-2" label="Flat price (optional)" allowNull prefix="$" value={t.flat ?? null} onChange={(v) => setCustom(t.id, { flat: v == null || v <= 0 ? null : v })} hint="Replaces hours × rate" />
+                      <button className="btn btn-sm col-span-2 text-red-600" onClick={() => { setCustom(t.id, null); setOpen(null); }}><Trash2 className="h-3.5 w-3.5" />Remove task</button>
+                    </div>
+                  );
+                })()}
+                {isOpen && !r.custom && (
                   <div className="mb-3 grid animate-slide-down grid-cols-2 gap-3 rounded-2xl bg-ink-50 p-3 dark:bg-ink-800/50">
                     <NumField label={`Hours (auto ${num(r.baseHours, 1)})`} value={o.hours ?? r.baseHours} onChange={(v) => setTask(r.id, { hours: v })} />
                     <Select label="Trade" value={r.role} onChange={(v) => setTask(r.id, { role: v })} options={roles.map((k) => ({ value: k as string, label: ROLE_LABELS[k] }))} />
@@ -127,7 +157,7 @@ export default function LaborTab({ project, update, est }: TabProps) {
           {lab.rows.map((r) => <div key={r.id} className={`${CAT_COLOR[r.category] ?? CAT_COLOR.other} transition-all duration-500 first:rounded-l-full last:rounded-r-full`} style={{ width: `${(r.hours / totalH) * 100}%` }} title={`${r.name}: ${num(r.hours, 1)} h`} />)}
         </div>
         <div className="mt-2 flex flex-wrap gap-3 text-xs text-ink-500">
-          {Object.entries(CAT_COLOR).map(([k, c]) => <span key={k} className="flex items-center gap-1 capitalize"><i className={`h-2 w-2 rounded-full ${c}`} />{k}</span>)}
+          {cats.map((k) => <span key={k} className="flex items-center gap-1 capitalize"><i className={`h-2 w-2 rounded-full ${CAT_COLOR[k]}`} />{k}</span>)}
         </div>
       </Card>
 
@@ -135,7 +165,7 @@ export default function LaborTab({ project, update, est }: TabProps) {
         <label className="block">
           <span className="label">Helper / owner assist: {L.assistPct}%</span>
           <input type="range" className="h-8 w-full accent-brand-500" min={0} max={100} step={5} value={L.assistPct} onChange={(e) => update((p) => { p.labor.assistPct = Number(e.target.value); })} />
-          <span className="text-xs text-ink-500">Cuts prep, framing, drywall and paint hours when someone helps.</span>
+          <span className="text-xs text-ink-500">Cuts prep, framing, drywall and painting hours when someone helps.</span>
         </label>
         <div className="mt-3 grid grid-cols-2 gap-3">
           <NumField label="Crew size" value={L.crew} onChange={(v) => update((p) => { p.labor.crew = Math.max(1, Math.round(v)); })} />

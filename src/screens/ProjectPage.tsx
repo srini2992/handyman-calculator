@@ -39,7 +39,7 @@ export default function ProjectPage() {
 
   const setStatus = (st: Status) => {
     update((p) => { p.status = st; });
-    if ((st === 'Won' || st === 'In progress') && project.business.agreedTotal == null)
+    if ((st === 'Won' || st === 'In progress') && !s.agreed)
       setAgreeOpen(`Nice, the job is ${st === 'Won' ? 'won' : 'starting'}! What final price did the client agree to?`);
   };
 
@@ -104,8 +104,10 @@ export default function ProjectPage() {
       </div>
       <PrintView project={project} est={est} mode={printMode} />
       {agreeOpen !== null && (
-        <AgreedPriceModal est={est} current={project.business.agreedTotal} reason={agreeOpen || undefined}
-          onSave={(v) => update((p) => { p.business.agreedTotal = v; })} onClose={() => setAgreeOpen(null)} />
+        <AgreedPriceModal est={est} reason={agreeOpen || undefined}
+          current={{ labor: s.agreed ? Math.round(s.laborFinal) : null, materials: s.agreed && s.materialsIncluded ? Math.round(s.materialsFinal) : null }}
+          onSave={(v) => update((p) => { p.business.agreedLabor = v?.labor ?? null; p.business.agreedMaterials = v?.materials ?? null; p.business.agreedTotal = null; })}
+          onClose={() => setAgreeOpen(null)} />
       )}
     </div>
   );
@@ -148,10 +150,8 @@ function TotalsPanel({ est, project, askAgreed, saved }: { est: Estimate; projec
   const s = est.summary;
   const c = s.client;
   const slices: Slice[] = [
-    { label: 'Materials', value: c.materials, color: '#f97316' },
     { label: 'Labor', value: c.labor, color: '#0ea5e9' },
-    { label: 'Subcontractors', value: c.subs, color: '#8b5cf6' },
-    { label: 'Permits & fees', value: c.permits, color: '#10b981' },
+    { label: 'Materials', value: c.materials, color: '#f97316' },
     { label: 'Change orders', value: c.changeOrders, color: '#f59e0b' },
   ].filter((x) => x.value > 0.5);
   const paid = project.payments.reduce((a, p) => a + p.amount, 0);
@@ -173,8 +173,13 @@ function TotalsPanel({ est, project, askAgreed, saved }: { est: Estimate; projec
           <div className="p-5">
             <div className="flex justify-center">
               <Donut data={slices}>
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-400">per sq ft</div>
-                <div className="text-xl font-extrabold">${s.costPerSqft.toFixed(0)}</div>
+                {s.costPerSqft > 0 ? <>
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-400">per sq ft</div>
+                  <div className="text-xl font-extrabold">${s.costPerSqft.toFixed(0)}</div>
+                </> : <>
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-400">labor hrs</div>
+                  <div className="text-xl font-extrabold">{est.labor.totalHours.toFixed(1)}</div>
+                </>}
               </Donut>
             </div>
             <ul className="mt-4 space-y-1.5 text-sm">
@@ -190,7 +195,7 @@ function TotalsPanel({ est, project, askAgreed, saved }: { est: Estimate; projec
         <div className="card grid grid-cols-2 gap-3 text-sm">
           <div><div className="label mb-0">Your profit</div><div className={`text-lg font-bold ${s.netProfit < 0 ? 'text-red-600' : 'text-emerald-600'}`}>{money0(s.netProfit)}</div></div>
           <div><div className="label mb-0">Collected</div><div className="text-lg font-bold">{money0(paid)}</div></div>
-          <div className="col-span-2 flex items-center gap-1.5 text-xs text-ink-500"><ClipboardList className="h-3.5 w-3.5" />{s.materialsIncluded ? `Materials cost ${money0(est.totals.grandBuy)}` : `Labor only · client buys ~${money0(s.clientMaterials)} materials`} · Labor {money0(est.labor.total)}</div>
+          <div className="col-span-2 flex items-center gap-1.5 text-xs text-ink-500"><ClipboardList className="h-3.5 w-3.5" />{s.materialsIncluded ? `Materials cost ${money0(est.totals.grandBuy)}` : `Client buys ~${money0(s.clientMaterials)} materials`} · Labor cost {money0(est.labor.total)}</div>
         </div>
       </div>
     </aside>

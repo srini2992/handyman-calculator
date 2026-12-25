@@ -101,7 +101,7 @@ export class SupabaseRepository implements Repository {
     return { app: 'basement-estimator', version: 1, exportedAt: new Date().toISOString(), projects, catalog, settings: { theme: s.theme, laborSettings: s.laborSettings }, photos };
   }
   async importAll(b: BackupFile, mode: 'merge' | 'replace') {
-    if (b.app !== 'basement-estimator' || !Array.isArray(b.projects)) throw new Error('Not a Basement Estimator backup');
+    if (b.app !== 'basement-estimator' || !Array.isArray(b.projects)) throw new Error('Not a Handyman Estimator backup');
     if (mode === 'replace') for (const p of await this.listProjects()) await this.deleteProject(p.id);
     for (const raw of b.projects) await this.saveProject(normalizeProject(raw));
     for (const ph of b.photos ?? []) await this.savePhoto({ id: ph.id, projectId: ph.projectId, caption: ph.caption, createdAt: ph.createdAt, blob: await (await fetch(ph.dataUrl)).blob() });

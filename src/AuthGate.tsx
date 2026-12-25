@@ -29,7 +29,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     setBusy(false);
   };
   return (
-    <GateShell title="Basement Estimator" subtitle="Sign in to sync your projects">
+    <GateShell title="Handyman Estimator" subtitle="Sign in to sync your projects">
       <input className="input" type="email" autoComplete="email" placeholder="Email" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
       <input className="input" type="password" autoComplete="current-password" placeholder="Password" aria-label="Password" value={password}
         onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && login()} />

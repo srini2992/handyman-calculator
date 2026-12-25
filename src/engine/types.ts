@@ -1,11 +1,16 @@
 import { z } from 'zod';
 import { CFG, EQUIPMENT, DEFAULT_BUSINESS, DEFAULT_CREW, DEFAULT_HOURS_PER_DAY } from './config';
+import { JOB_TYPES, jobDef, type JobType } from './jobs';
 
 export type Status = 'Lead' | 'Quoted' | 'Won' | 'In progress' | 'Done';
 export const STATUSES: Status[] = ['Lead', 'Quoted', 'Won', 'In progress', 'Done'];
 
 const num = z.number().finite().min(0);
 export const inputsSchema = z.object({
+  /** Kind of job. 'basement' uses the measurement fields below; other jobs are priced from `job.items`. */
+  jobType: z.enum(JOB_TYPES as [JobType, ...JobType[]]),
+  /** Item-based jobs: work item key -> quantity, plus paint coats. */
+  job: z.object({ items: z.record(num), coats: z.number().int().min(1).max(4) }),
   sqft: num,
   perimLen: num, perimHeight: num,
   perimTreatment: z.enum(['furred', 'framed', 'none']),
@@ -61,6 +66,7 @@ export const FIXTURE_KEYS = ['showerBase', 'vanity', 'toilet', 'faucet', 'counte
 
 export function defaultInputs(): Inputs {
   return {
+    jobType: 'basement', job: { items: {}, coats: 2 },
     sqft: 1000, perimLen: 130, perimHeight: 8, perimTreatment: 'furred', interiorLen: 60, ceilingHeight: 8,
     fullBaths: 1, halfBaths: 0,
     media: { enabled: false, width: 15, length: 20, rows: 2, floor: 'laminate', soundproof: false },
@@ -108,16 +114,24 @@ export interface CustomLine {
 }
 export interface ChangeOrder { id: string; description: string; hours: number; materials: number; price: number; approved: boolean; date: string }
 export interface TaskOverride { hours?: number; role?: string; flat?: number; enabled?: boolean; sub?: boolean }
+/** A labor line the handyman adds by hand (any job type). `flat` replaces hours x rate when set. */
+export interface CustomTask { id: string; name: string; hours: number; role: string; flat?: number | null }
 export interface LaborState {
   scenario: 'low' | 'typical' | 'high';
   assistPct: number; // 0..100: how much of the default helper/owner reductions to apply
   taskOverrides: Record<string, TaskOverride>;
   crew: number; hoursPerDay: number;
   rates?: Record<string, number>; // per-project hourly rates by role (fall back to Labor settings)
+  customTasks?: CustomTask[];
 }
 export interface Business {
   approvedLabor: number | null; // final approved labor cost (replaces estimated labor + subs when set)
-  agreedTotal: number | null; // final price agreed with the client after discounts/bargaining (replaces the quoted total)
+  /** Legacy single agreed total (older projects). New projects store labor and materials separately below. */
+  agreedTotal: number | null;
+  /** Final labor price agreed with the client after bargaining (null = use the quoted labor price). */
+  agreedLabor: number | null;
+  /** Final materials price agreed with the client (only when the handyman supplies materials). */
+  agreedMaterials: number | null;
   markupMaterials: number; overhead: number; profit: number; contingency: number; minCharge: number; depositPct: number;
   schedule: { label: string; pct: number }[];
 }
@@ -134,14 +148,22 @@ export interface Project {
 export function newProject(partial: Partial<Project> = {}, inputs: Inputs = defaultInputs()): Project {
   const id = crypto.randomUUID();
   const now = Date.now();
+  const jd = jobDef(inputs.jobType);
+  const business = structuredClone(DEFAULT_BUSINESS);
+  if (jd) Object.assign(business, structuredClone(jd.business));
   return {
     id, familyId: id, versionLabel: 'Quote v1', name: 'New project', clientName: '', clientPhone: '', clientEmail: '', address: '',
     status: 'Lead', notes: '', exclusions: '', archived: false, createdAt: now, updatedAt: now,
     inputs, overrides: {}, customLines: [],
     labor: { scenario: 'typical', assistPct: 0, taskOverrides: {}, crew: DEFAULT_CREW, hoursPerDay: DEFAULT_HOURS_PER_DAY },
-    business: structuredClone(DEFAULT_BUSINESS), changeOrders: [], timeLogs: [], payments: [],
+    business, changeOrders: [], timeLogs: [], payments: [],
     ...partial,
   };
+}
+
+/** Fresh inputs for an item-based job (painting, plumbing, ...). */
+export function jobInputs(t: JobType, materialsIncluded: boolean): Inputs {
+  return { ...defaultInputs(), jobType: t, materialsIncluded };
 }
 
 export interface CatalogItem {

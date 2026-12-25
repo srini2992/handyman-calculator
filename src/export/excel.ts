@@ -1,6 +1,6 @@
 import type ExcelJS from 'exceljs';
 import type { Estimate, Project } from '../engine';
-import { SECTIONS, sectionLabel } from '../engine';
+import { JOB_LABELS, SECTIONS, sectionLabel } from '../engine';
 
 export type ExportMode = 'internal' | 'client';
 const FONT = 'Arial';
@@ -17,7 +17,7 @@ function header(row: ExcelJS.Row) {
 export async function buildWorkbook(p: Project, e: Estimate, mode: ExportMode): Promise<ExcelJS.Workbook> {
   const { default: Runtime } = await import('exceljs'); // lazy-loaded: keeps the main bundle small
   const wb = new Runtime.Workbook();
-  wb.creator = 'Basement Estimator';
+  wb.creator = 'Handyman Estimator';
   wb.created = new Date();
   const client = mode === 'client';
   const taxRate = p.inputs.adv.taxRate / 100;
@@ -124,11 +124,12 @@ export async function buildWorkbook(p: Project, e: Estimate, mode: ExportMode): 
     if (o.fmt) { row.getCell(2).numFmt = o.fmt; row.getCell(3).numFmt = o.fmt; }
     if (o.blue) base(row.getCell(2), { color: BLUE });
   };
-  put(1, client ? 'Basement Finishing Estimate' : 'Basement Finishing Estimate (INTERNAL)', undefined, undefined, { bold: true }); ss.getCell('A1').font = { name: FONT, size: 14, bold: true };
+  const title = `${JOB_LABELS[p.inputs.jobType]} Estimate`;
+  put(1, client ? title : `${title} (INTERNAL)`, undefined, undefined, { bold: true }); ss.getCell('A1').font = { name: FONT, size: 14, bold: true };
   put(2, `${p.name} - ${p.versionLabel}`);
   put(3, `Client: ${p.clientName}   ${p.clientPhone}   ${p.clientEmail}`);
   put(4, `Address: ${p.address}`);
-  put(5, `Date: ${new Date().toLocaleDateString()}   Status: ${p.status}   Area: ${p.inputs.sqft.toLocaleString()} sq ft`);
+  put(5, `Date: ${new Date().toLocaleDateString()}   Status: ${p.status}${p.inputs.jobType === 'basement' ? `   Area: ${p.inputs.sqft.toLocaleString()} sq ft` : ''}`);
   let r = 7;
   const secStart = r + 1;
   if (!client) {
@@ -149,27 +150,33 @@ export async function buildWorkbook(p: Project, e: Estimate, mode: ExportMode): 
   const first = r;
   const add = (label: string, val: number, formula: string | null, bold = false) => { put(r, label, formula ? { formula, result: val } : val, undefined, { bold, fmt: USD }); rows.push([label, val, formula]); const at = r; r++; return at; };
   if (client) {
+    add(s.permits > 0 ? 'Labor & fees' : 'Labor', s.client.labor, null);
     if (matIncl) add('Materials (incl. sales tax)', s.client.materials, null);
-    add('Labor', s.client.labor, null);
-    add('Licensed trades / subcontractors', s.client.subs, null);
-    add('Permits & disposal', s.client.permits, null);
     if (s.client.changeOrders) add('Approved change orders', s.client.changeOrders, null);
     put(r, 'TOTAL', { formula: `SUM(B${first}:B${r - 1})`, result: s.grand }, undefined, { bold: true, fmt: USD }); r++;
     if (!matIncl) { put(r, 'Materials purchased by client (est. incl. tax, NOT included above)', s.clientMaterials, undefined, { fmt: USD }); r++; }
   } else {
-    const mt = matIncl ? add('Materials subtotal (taxable)', s.materialsBuy, `Materials!${L('cost')}${rowTax}`) : add('Materials (labor-only quote: client buys)', 0, null);
-    const tx = add(`Sales tax (${p.inputs.adv.taxRate}%)`, s.tax, matIncl ? `B${mt}*${taxRate}` : null);
-    const mk = add(`Markup on materials (${p.business.markupMaterials}%)`, s.materialsMarkup, matIncl ? `B${mt}*${p.business.markupMaterials / 100}` : null);
+    // Labor and materials are two separate prices.
     const lb = add('Labor (self-performed)', s.labor, `SUMIFS(Labor!F:F,Labor!G:G,"Labor")`);
     const sb = add('Subcontractors (licensed trades)', s.subs, `SUMIFS(Labor!F:F,Labor!G:G,"Subcontract")`);
-    const pm = add('Permits / dumpster / allowances', s.permits, `Materials!${L('cost')}${rowPerm}`);
-    const bs = add('Direct cost + markup', s.base, `B${mt}+B${tx}+B${mk}+B${lb}+B${sb}+B${pm}`, true);
+    const pm = add('Permits / disposal / fees', s.permits, `Materials!${L('cost')}${rowPerm}`);
+    const bs = add('Labor cost', s.laborBase, `B${lb}+B${sb}+B${pm}`, true);
     const oh = add(`Overhead (${p.business.overhead}%)`, s.overhead, `B${bs}*${p.business.overhead / 100}`);
     const pf = add(`Profit (${p.business.profit}%)`, s.profit, `(B${bs}+B${oh})*${p.business.profit / 100}`);
     const ct = add(`Contingency (${p.business.contingency}%)`, s.contingency, `B${bs}*${p.business.contingency / 100}`);
+    const lp = add(`LABOR PRICE (min. charge ${p.business.minCharge})`, s.laborPrice, `MAX(B${bs}+B${oh}+B${pf}+B${ct},${p.business.minCharge})`, true);
+    let mp: number;
+    if (matIncl) {
+      const mt = add('Materials subtotal (taxable)', s.materialsBuy, `Materials!${L('cost')}${rowTax}`);
+      const tx = add(`Sales tax (${p.inputs.adv.taxRate}%)`, s.tax, `B${mt}*${taxRate}`);
+      const mk = add(`Markup on materials (${p.business.markupMaterials}%)`, s.materialsMarkup, `B${mt}*${p.business.markupMaterials / 100}`);
+      mp = add('MATERIALS PRICE', s.materialsPrice, `B${mt}+B${tx}+B${mk}`, true);
+    } else mp = add('MATERIALS PRICE (homeowner buys from list)', 0, null, true);
     const co = add('Approved change orders', s.changeOrders, null);
-    const gt = add(s.agreed ? 'QUOTED TOTAL' : 'GRAND TOTAL', s.quoted, `MAX(B${bs}+B${oh}+B${pf}+B${ct}+B${co},${p.business.minCharge})`, true);
+    const gt = add(s.agreed ? 'QUOTED TOTAL' : 'GRAND TOTAL', s.quoted, `B${lp}+B${mp}+B${co}`, true);
     if (s.agreed) {
+      add('Agreed labor price', s.laborFinal, null);
+      if (matIncl) add('Agreed materials price', s.materialsFinal, null);
       const dc = add('Discount agreed with client', -s.discount, null);
       add('FINAL AGREED TOTAL', s.grand, `B${gt}+B${dc}`, true);
     }
@@ -177,7 +184,8 @@ export async function buildWorkbook(p: Project, e: Estimate, mode: ExportMode): 
     if (matIncl) add('Material net if buffer is returned (incl. tax)', s.materialsNetIfReturned, null);
     else add('Materials purchased by client (est. incl. tax, not in price)', s.clientMaterials, null);
   }
-  put(r, 'Cost per sq ft', s.costPerSqft, undefined, { fmt: USD }); r += 2;
+  if (s.costPerSqft > 0) put(r, 'Cost per sq ft', s.costPerSqft, undefined, { fmt: USD });
+  r += 2;
   put(r, 'Payment schedule', 'Amount', '%', { bold: true }); header(ss.getRow(r)); r++;
   s.schedule.forEach((x) => { put(r, x.label, x.amount, x.pct / 100, { fmt: USD }); ss.getCell(`C${r}`).numFmt = '0%'; r++; });
 
